@@ -305,9 +305,9 @@ window.TOF = window.TOF || {};
 
   /* ---------------------------------------------------------- hero slider -- */
   /* Dynamic hero carousel. Fetches active slides from Supabase (hero_slides
-     table) and renders them as full-bleed images with fade/slide transitions.
-     Falls back to the static SVG logo when Supabase is not connected or when
-     no slides exist — the page never breaks. */
+     table) and renders them as full-width, auto-height images with fade/slide
+     transitions. Falls back to the static banner painted in the HTML when
+     Supabase is not connected or when no slides exist — the page never breaks. */
   async function initHeroSlider() {
     const hero = qs('#hero');
     if (!hero) return;
@@ -321,9 +321,9 @@ window.TOF = window.TOF || {};
     const btnNext = qs('.hero-arrow-next', hero);
     if (!slidesWrap || !btnPrev || !btnNext) return;
 
-    /* the static brand slide painted in the HTML — re-inserted whenever no
-       DB slide is available, so the hero is never an empty gradient */
-    const fallbackSlide = slidesWrap.querySelector('.hero-slide--logo');
+    /* the static slide painted in the HTML — re-inserted whenever no DB slide
+       is available, so the hero is never an empty gradient */
+    const fallbackSlide = slidesWrap.querySelector('.hero-slide--static, .hero-slide--logo');
 
     /* controls start hidden; render() reveals them only when slides exist —
        no orphaned arrows while loading, in demo mode, or after an error */
@@ -339,9 +339,9 @@ window.TOF = window.TOF || {};
     let animating = false;    // re-entry guard during transitions
 
     /* Fetch slides from Supabase. In demo mode (no SB) we keep slides empty
-       so the fallback logo remains visible. */
+       so the static banner remains visible. */
     async function loadSlides() {
-      if (!T.sb) { render(); return; }    /* demo mode → fallback emblem stays */
+      if (!T.sb) { render(); return; }    /* demo mode → static banner stays */
       const { data, error } = await T.sb
         .from('hero_slides')
         .select('id, image_url, alt_text, link_url, sort_order, is_active')
@@ -361,7 +361,7 @@ window.TOF = window.TOF || {};
       slidesWrap.innerHTML = '';
 
       if (!slides.length) {
-        /* nothing to show — re-paint the brand emblem and keep the controls
+        /* nothing to show — re-paint the static banner and keep the controls
            hidden; the hero stays premium instead of an empty gradient */
         if (fallbackSlide) slidesWrap.appendChild(fallbackSlide.cloneNode(true));
         btnPrev.hidden = true;

@@ -29,8 +29,8 @@ html, body { overflow-x: clip; }
   .main-nav { display: none; }
   .hamburger { display: grid; }
 
-  /* hero keeps filling the viewport below the (now 62px) navbar on tablets */
-  .hero-bottom { height: 80px; }
+  /* hero banner is auto-height; controls sit below the image */
+  .hero { padding-bottom: 1rem; }
 
   .pdp-grid { grid-template-columns: 1fr; }
   .pdp-sticky { position: static; }
@@ -67,8 +67,8 @@ html, body { overflow-x: clip; }
   .announcement-in { justify-content: center; }
   .announcement-links { display: none; }
 
-  /* hero stays an image-only banner filling the screen below the navbar */
-  .hero-bottom { height: 60px; }
+  /* hero banner keeps its full auto height on phones */
+  .hero { padding-bottom: 0.75rem; }
   .hero-dot { height: 20px; }
   .hero-dot.is-active { height: 32px; }
 
@@ -147,21 +147,15 @@ html, body { overflow-x: clip; }
   .auth-card { border: 0; padding: 1.2rem 0; background: transparent; }
 }
 
-/* very short landscape phones: still exactly the space below the navbar */
-@media (max-height: 460px) and (orientation: landscape) {
-  .hero { min-height: calc(100vh - var(--nav-h) - var(--announce-h)); }
-}
-
 /* ====================================== hero carousel responsive ============ */
 
 /* tablets: keep arrows near edges, dots readable */
 @media (max-width: 1020px) {
   .hero-arrow { width: 48px; height: 48px; font-size: 1.1rem; }
   .hero-dot { width: 9px; height: 9px; }
-  .hero-dots-wrap { bottom: clamp(1.6rem, 4vw, 2.6rem); }
 }
 
-/* mobile: larger touch targets, arrows inset safely, dots low enough */
+/* mobile: larger touch targets, arrows inset safely, dots compact */
 @media (max-width: 640px) {
   .hero-arrow {
     width: 46px;
@@ -171,6 +165,6 @@ html, body { overflow-x: clip; }
   }
   .hero-arrow-prev { left: 0.5rem; }
   .hero-arrow-next { right: 0.5rem; }
-  .hero-dots-wrap { bottom: clamp(1.4rem, 6vw, 2.2rem); gap: 0.5rem; }
+  .hero-dots-wrap { gap: 0.5rem; }
   .hero-dot { width: 8px; height: 8px; border-width: 1.5px; }
 }

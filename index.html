@@ -97,13 +97,13 @@
 
     <!-- ══════════════════════════ hero section ══════════════════════════════ -->
     <section class="hero" id="hero" aria-label="Hero slideshow">
-      <!-- dynamic image slides (injected by JS from Supabase) — full-bleed, extends to bottom edge -->
-      <div class="hero-slides" style="background-image:url('https://images.unsplash.com/photo-1520975659398-22672f54b0d4?q=80&w=2000&auto=format&fit=crop');background-size:cover;background-position:right center;background-repeat:no-repeat" aria-label="Hero slideshow" aria-live="polite">
-        <!-- TODO: replace the background-image URL above with your actual studio asset -->
+      <!-- static banner slide — shown until Supabase slides load (and when none exist) -->
+      <div class="hero-slides" aria-label="Hero slideshow" aria-live="polite">
+        <div class="hero-slide hero-slide--static is-active">
+          <img src="https://images.unsplash.com/photo-1520975659398-22672f54b0d4?q=80&w=2000&auto=format&fit=crop" alt="THE ORIGINAL FIT hero banner" loading="eager">
+        </div>
+        <!-- TODO: replace the image URL above with your actual studio asset -->
       </div>
-
-      <!-- bottom edge: clean background extension so the hero flows into the next section with no gap -->
-      <div class="hero-bottom"></div>
 
       <!-- prev / next arrows overlaying the banner -->
       <button class="hero-arrow hero-arrow-prev" type="button" aria-label="Previous slide">

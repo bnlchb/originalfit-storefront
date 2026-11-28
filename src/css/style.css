@@ -387,31 +387,27 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 /* ------------------------------------------------------------------- hero -- */
 .hero {
   position: relative;
-  /* the banner fills exactly the viewport below the sticky navbar — the
-     header row stays fully visible on top of the page and the photo starts
-     at its bottom edge (the old negative margin slid the photo behind the
-     transparent header and hid the nav row) */
-  height: calc(100vh - var(--nav-h) - var(--announce-h));   /* fallback for older browsers */
-  height: calc(100svh - var(--nav-h) - var(--announce-h));  /* stable against mobile URL bars;
-    the announcement strip sits above the navbar, so both come off the viewport */
-  min-height: 440px;                    /* absolute floor for tiny windows */
+  /* The sticky header stays in normal flow, so it already reserves its own
+     height above the hero — the banner starts strictly below the nav with no
+     overlap. The hero is intentionally height:auto so the complete banner
+     image (head to feet) determines its own height; nothing is clipped. */
+  margin-top: 0;
   background: var(--bg-alt);
-  overflow: hidden;
+  overflow: visible;
   isolation: isolate;
+  /* a little breathing room below the photo; the carousel dots sit in normal
+     flow under the image, so they never cover the model's feet */
+  padding-bottom: 1.25rem;
 }
 .hero-slides {
-  position: absolute;
-  inset: 0;
+  position: relative;
   z-index: 0;
   width: 100%;
-  height: 100%;
-  overflow: hidden;
+  display: grid;
 }
 .hero-slide {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
   width: 100%;
-  height: 100%;
   opacity: 0;
   transform: translateX(100%);
   transition: opacity 0.7s var(--ease-io), transform 0.7s var(--ease-io);
@@ -419,9 +415,9 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 }
 .hero-slide img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: right;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
   display: block;
 }
 .hero-slide.is-active {
@@ -482,30 +478,16 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 }
 
 /* ============================================================ hero content ===== */
-/* full-bleed bottom extension: keeps the background flowing into the next
-   section instead of cutting off abruptly at the hero's bottom edge */
-.hero-bottom {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 120px;
-  background: linear-gradient(to bottom, transparent 0%, var(--bg-alt) 100%);
-  pointer-events: none;
-  z-index: 1;
-}
-
-
-/* --- dot indicators at the bottom --- */
+/* --- dot indicators below the banner (in normal flow, so they never cover the
+   model's feet or any text/icons inside the image) --- */
 .hero-dots-wrap {
-  position: absolute;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
   z-index: 6;
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  width: max-content;
+  margin: 1rem auto 0;
 }
 .hero-dots {
   display: flex;
@@ -536,9 +518,11 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 
 /* --- fallback brand slide — paints before/in place of hero photos --- */
 .hero-slide--logo {
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-height: clamp(320px, 55vh, 620px);
   color: rgba(255, 255, 255, .92);   /* over the dark hero overlay */
 }
 .hero-logo-mark {
