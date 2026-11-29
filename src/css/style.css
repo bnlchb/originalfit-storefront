@@ -387,22 +387,27 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 /* ------------------------------------------------------------------- hero -- */
 .hero {
   position: relative;
-  /* the section's height comes from the banner artwork itself — no fixed
-     height and no clipping, so the complete design (model head to feet,
-     every baked-in label) is always visible below the navbar; the neutral
-     hero background fills any letterbox a shorter slide needs */
+  /* height is driven entirely by the active banner artwork — no fixed
+     height, no aspect-ratio lock: the frame is exactly as tall as the
+     image on screen, edge to edge, no crop and no letterbox gaps.
+     overflow only clips the horizontal slide transition. */
   background: var(--bg-alt);
+  overflow: hidden;
   isolation: isolate;
 }
 .hero-slides {
   position: relative;
   z-index: 0;
   width: 100%;
-  display: grid;          /* every slide stacks in the same cell */
-  align-items: center;    /* shorter artwork is letterboxed evenly, never cropped */
+}
+/* demo/error state (no slide rendered): keep a real hero instead of a
+   zero-height section — never applies once an image is on screen */
+.hero-slides:empty {
+  min-height: clamp(420px, 60svh, 720px);
 }
 .hero-slide {
-  grid-area: 1 / 1;       /* all slides share one grid cell */
+  position: absolute;     /* inactive slides never affect the frame height */
+  inset: 0;
   width: 100%;
   opacity: 0;
   transform: translateX(100%);
@@ -417,11 +422,18 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   display: block;
 }
 .hero-slide.is-active {
+  position: relative;     /* the visible slide sizes the hero to its own
+                             natural image height — switching slides resizes
+                             the frame to exactly the artwork shown */
+  inset: auto;
   opacity: 1;
   transform: translateX(0);
   z-index: 2;
 }
 .hero-slide.is-leaving {
+  position: absolute;     /* the outgoing slide overlays the frame during the
+                             700ms transition instead of adding height */
+  inset: 0;
   opacity: 0;
   transform: translateX(-100%);
   z-index: 1;
@@ -525,7 +537,6 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: clamp(420px, 60svh, 720px);  /* keeps a real hero when no DB slide exists */
   color: rgba(255, 255, 255, .92);   /* over the dark hero overlay */
 }
 .hero-logo-mark {
