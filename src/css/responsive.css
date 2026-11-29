@@ -29,8 +29,7 @@ html, body { overflow-x: clip; }
   .main-nav { display: none; }
   .hamburger { display: grid; }
 
-  /* hero keeps filling the viewport below the (now 62px) navbar on tablets */
-  .hero-bottom { height: 80px; }
+  /* hero keeps the artwork's natural height on tablets */
 
   .pdp-grid { grid-template-columns: 1fr; }
   .pdp-sticky { position: static; }
@@ -67,8 +66,7 @@ html, body { overflow-x: clip; }
   .announcement-in { justify-content: center; }
   .announcement-links { display: none; }
 
-  /* hero stays an image-only banner filling the screen below the navbar */
-  .hero-bottom { height: 60px; }
+  /* hero stays an image-only banner sized by the artwork itself */
   .hero-dot { height: 20px; }
   .hero-dot.is-active { height: 32px; }
 
@@ -147,10 +145,8 @@ html, body { overflow-x: clip; }
   .auth-card { border: 0; padding: 1.2rem 0; background: transparent; }
 }
 
-/* very short landscape phones: still exactly the space below the navbar */
-@media (max-height: 460px) and (orientation: landscape) {
-  .hero { min-height: calc(100vh - var(--nav-h) - var(--announce-h)); }
-}
+/* very short landscape phones: the artwork's own height governs the hero
+   (no viewport-height floor — that would reintroduce letterboxing) */
 
 /* ====================================== hero carousel responsive ============ */
 
