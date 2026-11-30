@@ -827,6 +827,31 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   gap: .5em;
 }
 .f-col a:hover { color: var(--white); transform: translateX(3px); }
+
+/* WhatsApp CTA — a compact monochrome pill so the chat link reads as an
+   action instead of another plain social line. No number, no brand green:
+   it stays inside the site's black/white identity. */
+.f-col a.social-wa {
+  margin-top: .15rem;
+  padding: .5rem .85rem .5rem .7rem;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .05);
+  color: var(--white);
+  font-weight: 600;
+  gap: .55em;
+  white-space: nowrap;
+  transition: color .2s var(--ease), background-color .2s var(--ease),
+              border-color .2s var(--ease), transform .2s var(--ease);
+}
+.f-col a.social-wa:hover {
+  background: var(--white);
+  border-color: var(--white);
+  color: var(--black);
+  transform: translateY(-1px);
+}
+.social-wa .wa-icon { width: 16px; height: 16px; flex: none; }
+.social-wa .wa-arrow { font-size: .8em; opacity: .72; }
 .f-news p { color: rgba(255, 255, 255, .62); font-size: .92rem; margin-bottom: 1.2rem; max-width: 30ch; }
 .news-form {
   display: flex;
@@ -1893,6 +1918,27 @@ body.lb-open { overflow: hidden; }
 .contact-block a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .contact-block ul { display: grid; gap: .4rem; }
 .contact-block ul a { font-size: .95rem; }
+.contact-block a.social-wa {
+  margin-top: .55rem;
+  padding: .45rem .8rem .45rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg-alt);
+  color: var(--ink);
+  font-size: .92rem;
+  font-weight: 600;
+  gap: .55em;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color .2s var(--ease), background-color .2s var(--ease),
+              border-color .2s var(--ease);
+}
+.contact-block a.social-wa:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--white);
+  text-decoration: none;
+}
 
 .hours-line { display: flex; justify-content: space-between; font-size: .92rem; color: var(--muted); padding: .35rem 0; border-bottom: 1px dashed var(--line); }
 .hours-line b { color: var(--ink); font-weight: 700; }
