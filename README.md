@@ -169,9 +169,14 @@ messages, newsletter subscribers) — no dashboard digging required.
    ```sql
    update public.profiles set is_admin = true where email = 'admin@example.com';
    ```
-3. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
+3. **Lock the role column**: run [`supabase/migrations/0012_rbac_lockdown.sql`](supabase/migrations/0012_rbac_lockdown.sql)
+   in the SQL Editor. It revokes browser writes to `profiles.is_admin` (column-level grants
+   plus a guard trigger) while keeping `full_name`, `phone` and `email` editable. Promotion
+   stays SQL-editor-only; the app can never grant itself admin rights.
+4. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
    and use that email + password. The console opens only for accounts whose
-   `profiles.is_admin` is true.
+   `profiles.is_admin` is true. Admins are sent to the console after login; everyone
+   else lands on their account dashboard, and the public footer has no Admin link.
 
 Admin capabilities: add/edit/hide/delete products — each with up to **10 photos**
 uploaded straight to the `product-images` bucket (drag & drop, per-photo removal,

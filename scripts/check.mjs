@@ -37,6 +37,12 @@ for (const page of pages) {
   const isRoot = page === 'index.html';
   if (isRoot && !/data-base="pages\/?"/.test(html)) issues.push(`${page}: missing data-base="pages/"`);
   if (!isRoot && !/data-page="/.test(html)) issues.push(`${page}: missing data-page`);
+  // the public footer must never expose an admin link — admins reach the
+  // console from the header/account nav, injected only after a verified role
+  const footer = (html.match(/<footer[\s\S]*?<\/footer>/i) || [''])[0];
+  if (/href="(?:\.\.\/)*(?:pages\/)?admin\.html(?:[?#][^"]*)?"/i.test(footer)) {
+    issues.push(`${page}: footer must not contain an Admin link`);
+  }
 }
 
 // 2) CSS classes referenced by JS

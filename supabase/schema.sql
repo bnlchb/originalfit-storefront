@@ -600,9 +600,40 @@ drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
   for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
+-- RBAC lockdown (migration 0012): the browser may edit only the three profile
+-- columns below. is_admin is read-only for anon/authenticated — the trigger
+-- rejects any API-role change, and no client INSERT path exists (profiles are
+-- created by the security-definer handle_new_user() trigger).
+revoke all on public.profiles from anon, authenticated;
+revoke all on public.profiles from public;
+
+grant select on public.profiles to anon, authenticated;
+grant update (full_name, phone, email) on public.profiles to authenticated;
+
 drop policy if exists "profiles_insert_own" on public.profiles;
-create policy "profiles_insert_own" on public.profiles
-  for insert to authenticated with check (auth.uid() = id);
+
+create or replace function public.profiles_guard_admin_flag()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.is_admin is distinct from old.is_admin and auth.uid() is not null then
+    raise exception 'profiles.is_admin can only be changed by a database administrator'
+      using errcode = '42501',
+            hint = 'Promote admins in the Supabase SQL editor, never from the app.';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.profiles_guard_admin_flag() from public;
+
+drop trigger if exists profiles_guard_admin_flag on public.profiles;
+create trigger profiles_guard_admin_flag
+  before update of is_admin on public.profiles
+  for each row execute function public.profiles_guard_admin_flag();
 
 drop policy if exists "profiles_admin_select_all" on public.profiles;
 create policy "profiles_admin_select_all" on public.profiles

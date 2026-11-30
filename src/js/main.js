@@ -64,6 +64,45 @@ window.TOF = window.TOF || {};
   }
 
   /* -------------------------------------------------------------- header -- */
+  /* Admin navigation exists only while the verified role is admin. Nothing
+     is written in the HTML: the links are created here and hidden for every
+     normal user (and removed from view immediately on sign-out). */
+  function paintAdminNav(isAdmin) {
+    if ((document.body.dataset.page || '') === 'admin') return;
+
+    const actions = qs('.header-actions');
+    if (actions) {
+      let link = qs('[data-admin-link]', actions);
+      if (!link) {
+        link = document.createElement('a');
+        link.className = 'icon-btn';
+        link.dataset.adminLink = '';
+        link.href = T.url('admin.html');
+        link.title = 'Admin dashboard';
+        link.setAttribute('aria-label', 'Admin dashboard');
+        link.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg>';
+        const cart = qs('#cart-open', actions);
+        actions.insertBefore(link, cart || null);
+      }
+      link.hidden = !isAdmin;
+    }
+
+    const menu = qs('#mobile-menu');
+    if (menu) {
+      let link = qs('[data-admin-link]', menu);
+      if (!link) {
+        link = document.createElement('a');
+        link.className = 'mm-link';
+        link.dataset.adminLink = '';
+        link.href = T.url('admin.html');
+        link.innerHTML = 'Admin Dashboard <span class="arrow">↓</span>';
+        const meta = qs('.mm-meta', menu);
+        menu.insertBefore(link, meta || null);
+      }
+      link.hidden = !isAdmin;
+    }
+  }
+
   function initHeader() {
     const header = qs('#site-header');
     if (!header) return;
@@ -81,20 +120,17 @@ window.TOF = window.TOF || {};
       a.classList.toggle('is-active', a.dataset.nav === page);
     });
 
-    // authentication-aware account link
-    T.whenReady().then(() => T.auth.ready()).then(() => {
+    // authentication-aware account link + verified admin-only navigation
+    const syncAuthNav = () => {
       const user = T.auth.user();
       qsa('[data-auth-link]').forEach((a) => {
         a.href = user ? T.url('account.html') : T.url('login.html');
         a.title = user ? 'My account' : 'Sign in';
       });
-    });
-    document.addEventListener('tof:auth', () => {
-      const user = T.auth.user();
-      qsa('[data-auth-link]').forEach((a) => {
-        a.href = user ? T.url('account.html') : T.url('login.html');
-      });
-    });
+      paintAdminNav(T.auth.isAdmin());
+    };
+    T.whenReady().then(() => T.auth.ready()).then(syncAuthNav);
+    document.addEventListener('tof:auth', syncAuthNav);
   }
 
   /* --------------------------------------------------------- mobile menu -- */

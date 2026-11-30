@@ -7,29 +7,54 @@
 window.TOF = window.TOF || {};
 
 (function authModule(T) {
-  let sessionUser = null;   // { id, email, fullName, phone }
+  let sessionUser = null;   // { id, email, fullName, phone, role: 'admin' | 'user' }
   let resolveUser;
+  let authSeq = 0;          // invalidates deferred auth callbacks after sign-out
   const userReady = new Promise((r) => { resolveUser = r; });
 
   T.auth = {
     ready: () => userReady,
     user: () => sessionUser,
     loggedIn: () => !!sessionUser,
+    /* The ONLY source of truth for the role is profiles.is_admin, read from
+       Supabase. Signed-out / missing / failed lookups fail closed as 'user'. */
+    role: () => (sessionUser && sessionUser.role) || 'user',
+    isAdmin: () => T.auth.role() === 'admin',
   };
 
   /* ------------------------------------------------------------- bootstrap -- */
+  async function fetchRole(userId) {
+    if (!T.sb || !userId) return 'user';
+    try {
+      const { data, error } = await T.sb.from('profiles')
+        .select('is_admin')
+        .eq('id', userId)
+        .maybeSingle();
+      if (error) throw error;
+      return data && data.is_admin === true ? 'admin' : 'user';
+    } catch (err) {
+      console.warn('[TOF] role lookup failed:', err && err.message);
+      return 'user';   // fail closed — no verified flag means no admin rights
+    }
+  }
+
   async function fetchUser() {
     if (!T.sb) { resolveUser(); return null; }
+    const seq = authSeq;   // a sign-in during boot invalidates this read
     try {
       const { data, error } = await T.sb.auth.getSession();
       if (error) throw error;
-      sessionUser = mapUser(data.session && data.session.user);
-      T.wishlist.setUserId(sessionUser && sessionUser.id);
-      resolveUser();
+      const fetched = mapUser(data.session && data.session.user);
+      if (seq === authSeq) {
+        sessionUser = fetched;
+        if (sessionUser) sessionUser.role = await fetchRole(sessionUser.id);
+        if (seq === authSeq) T.wishlist.setUserId(sessionUser && sessionUser.id);
+      }
     } catch (err) {
       console.warn('[TOF] session fetch failed:', err && err.message);
-      resolveUser();
+      if (seq === authSeq) sessionUser = null;
     }
+    resolveUser();
     return sessionUser;
   }
 
@@ -41,6 +66,7 @@ window.TOF = window.TOF || {};
       email: u.email || '',
       fullName: meta.full_name || '',
       phone: meta.phone || '',
+      role: 'user',   // replaced by the profiles lookup before any redirect
     };
   }
 
@@ -48,10 +74,23 @@ window.TOF = window.TOF || {};
     fetchUser();
 
     if (T.sb && T.sb.auth) {
-      T.sb.auth.onAuthStateChange((_event, session) => {
-        sessionUser = mapUser(session && session.user);
-        T.wishlist.setUserId(sessionUser && sessionUser.id);
-        document.dispatchEvent(new CustomEvent('tof:auth'));
+      T.sb.auth.onAuthStateChange((event, session) => {
+        /* getSession()/fetchUser() owns the first paint — handling the
+           duplicate INITIAL_SESSION event here would race the bootstrap. */
+        if (event === 'INITIAL_SESSION') return;
+        /* Never await a Supabase query inside this callback: supabase-js holds
+           its auth lock here and the request would deadlock the tab. Defer to
+           a macrotask, then re-read the trusted role from the database. */
+        const seq = ++authSeq;
+        const nextUser = mapUser(session && session.user);
+        setTimeout(async () => {
+          if (seq !== authSeq) return;
+          if (nextUser) nextUser.role = await fetchRole(nextUser.id);
+          if (seq !== authSeq) return;
+          sessionUser = nextUser;
+          T.wishlist.setUserId(sessionUser && sessionUser.id);
+          document.dispatchEvent(new CustomEvent('tof:auth'));
+        }, 0);
       });
     }
     document.dispatchEvent(new CustomEvent('tof:auth'));
@@ -78,27 +117,44 @@ window.TOF = window.TOF || {};
     });
     if (error) return { ok: false, error: friendly(error) };
     const needsConfirm = !data.session;
-    if (data.user && !needsConfirm && T.sb) T.wishlist.syncOnLogin(data.user.id);
-    return { ok: true, needsConfirm, user: mapUser(data.user) };
+    const user = mapUser(data.user);
+    if (user && !needsConfirm) {
+      /* a brand-new profile is created by handle_new_user(); read it back so
+         even signup goes through the same database-trusted role path */
+      user.role = await fetchRole(user.id);
+      authSeq++;
+      sessionUser = user;
+      T.wishlist.setUserId(user.id);
+      T.wishlist.syncOnLogin(user.id);
+      document.dispatchEvent(new CustomEvent('tof:auth'));
+    }
+    return { ok: true, needsConfirm, user };
   };
 
   T.auth.signIn = async (email, password) => {
+    if (!T.mode || T.mode === 'pending') await T.whenReady();
     if (demoGuard()) return { ok: false, error: 'Connect Supabase to enable accounts — see README (2-minute setup).' };
     const { data, error } = await T.sb.auth.signInWithPassword({ email, password });
     if (error) return { ok: false, error: friendly(error) };
-    if (data.user) {
-      T.wishlist.setUserId(data.user.id);
-      T.wishlist.syncOnLogin(data.user.id);
-    }
-    return { ok: true, user: mapUser(data.user) };
+    const user = mapUser(data.user);
+    if (!user) return { ok: false, error: 'Signed in, but the account could not be read. Please try again.' };
+    /* role comes from the profiles row — never from the email or metadata */
+    user.role = await fetchRole(user.id);
+    authSeq++;   // ignore any deferred auth event from an older session
+    sessionUser = user;
+    T.wishlist.setUserId(user.id);
+    T.wishlist.syncOnLogin(user.id);
+    document.dispatchEvent(new CustomEvent('tof:auth'));
+    return { ok: true, user };
   };
 
   T.auth.signOut = async () => {
+    authSeq++;               // drop in-flight auth callbacks
+    sessionUser = null;      // role is cleared before the network call
+    document.dispatchEvent(new CustomEvent('tof:auth'));
     if (T.sb) {
       try { await T.sb.auth.signOut(); } catch (err) { console.warn(err); }
     }
-    sessionUser = null;
-    document.dispatchEvent(new CustomEvent('tof:auth'));
     T.toast('Signed out. See you soon.');
   };
 
@@ -128,10 +184,12 @@ window.TOF = window.TOF || {};
   async function loadProfile() {
     if (!T.sb || !sessionUser) return {};
     const { data, error } = await T.sb.from('profiles')
-      .select('full_name, phone, email, created_at')
+      .select('full_name, phone, email, created_at, is_admin')
       .match({ id: sessionUser.id })
       .maybeSingle();
     if (error || !data) return {};
+    /* same trusted column as fetchRole() — keeps a long-lived tab in sync */
+    sessionUser.role = data.is_admin === true ? 'admin' : 'user';
     return data;
   }
 
@@ -146,14 +204,38 @@ window.TOF = window.TOF || {};
   }
 
   /* ------------------------------------------------------------ login page -- */
+  /* Only same-site relative paths are accepted as ?next=. This rejects
+     absolute URLs (https:, javascript:), protocol-relative //host and
+     backslash tricks, so a crafted link can never become an open redirect. */
+  function safeNext(raw) {
+    const next = String(raw || '').trim();
+    if (!next) return '';
+    if (/[\u0000-\u001f\u007f]/.test(next)) return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(next)) return '';
+    if (next.startsWith('//') || next.startsWith('/') || next.includes('\\')) return '';
+    return next;
+  }
+
+  function isAdminPage(next) {
+    return /(^|\/)admin\.html(?:[?#]|$)/i.test(next);
+  }
+
+  /* Admins land on the admin console, everyone else on the user dashboard.
+     A normal user can never be redirected to admin.html through ?next=. */
+  function authDestination() {
+    const next = safeNext(new URLSearchParams(location.search).get('next'));
+    if (next && !(isAdminPage(next) && !T.auth.isAdmin())) return next;
+    return T.url(T.auth.isAdmin() ? 'admin.html' : 'account.html');
+  }
+
   function initLoginPage() {
     const shell = document.getElementById('page-login');
     if (!shell) return;
 
-    // if already signed in → straight to account
+    // already signed in → role-appropriate destination
     T.auth.ready().then(() => {
       if (sessionUser) {
-        location.replace(T.url('account.html'));
+        location.replace(authDestination());
       } else if (T.mode === 'demo') {
         const note = document.getElementById('auth-demo-note');
         if (note) note.hidden = false;
@@ -211,8 +293,7 @@ window.TOF = window.TOF || {};
           return;
         }
 
-        const next = new URLSearchParams(location.search).get('next');
-        location.href = next || T.url('account.html');
+        location.replace(authDestination());
       });
     }
     bindForm(formIn, 'signin', 'Sign In');
@@ -260,6 +341,10 @@ window.TOF = window.TOF || {};
       const profile = await loadProfile();
       const fullName = profile.full_name || sessionUser.fullName || 'MEMBER';
       document.getElementById('acc-greeting').textContent = 'Hi, ' + (fullName.split(' ')[0] || 'Member');
+
+      // admin-only shortcut (hidden for every normal account)
+      const adminLink = document.getElementById('acc-admin-link');
+      if (adminLink) adminLink.hidden = !T.auth.isAdmin();
 
       // profile form
       const nameInput = document.getElementById('acc-name');

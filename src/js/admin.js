@@ -2,7 +2,7 @@
    THE ORIGINAL FIT — admin.js
    Admin console (pages/admin.html): sign-in gate + management of
    products, categories, orders, contact messages and newsletter subscribers.
-   Rights are enforced server-side by RLS (profiles.is_admin → supabase/migrations/0002).
+   Rights are enforced server-side by RLS (profiles.is_admin → migrations 0002/0012).
    ============================================================================ */
 'use strict';
 

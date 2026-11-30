@@ -32,6 +32,9 @@ database that has data).
 | 0007 | `0007_admin_login_aggressive_ladder.sql` | Replaces the ladder with an aggressive per-attempt progression: every failed attempt locks immediately — 1m/5m/20m/20m/20m/20m/30m/1h/2h/6h/12h/24h (rows 4–6 clamped non-decreasing); expiry never resets; only a successful sign-in wipes; 7-day ledger horizon |
 | 0008 | `0008_product_multi_images.sql` | Multi-photo products: `products.images` jsonb array (≤10 URLs per product, guard constraint), cover mirrored in `image_url` for cards/cart/orders; legacy single-photo rows auto-mirrored into the array; reuses the `product-images` bucket (no new RLS) |
 | 0009 | `0009_sizes_per_size.sql` | Per-size stock: `product_sizes` table (six canonical sizes, public read / admin write), `order_items.size` (legacy rows default "M"), size-aware `create_order()` that enforces + atomically decrements per-size stock (`products.stock` fallback for products without size rows), and a trigger keeping `products.stock` = sum of its size rows |
+| 0010 | `0010_hero_slides.sql` | Homepage hero carousel: `hero-images` storage bucket + `hero_slides` table (public read of active slides, admin write) |
+| 0011 | `0011_one_size.sql` | "One Size" products: widens the size checks and recreates `create_order()` so a single One Size variant is accepted and stocked like any other size |
+| 0012 | `0012_rbac_lockdown.sql` | RBAC lockdown: browser writes to `profiles` limited to `full_name`/`phone`/`email`, self-insert policy dropped, guard trigger blocks any API-role change to `is_admin` (role stays SQL-editor-only) |
 
 ## Changing the schema later
 
