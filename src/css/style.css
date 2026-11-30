@@ -828,11 +828,11 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 }
 .f-col a:hover { color: var(--white); transform: translateX(3px); }
 
-/* WhatsApp CTA — a compact monochrome pill so the chat link reads as an
-   action instead of another plain social line. No number, no brand green:
-   it stays inside the site's black/white identity. */
-.f-col a.social-wa {
-  margin-top: .15rem;
+/* Social pills — every social link is a compact monochrome pill so the list
+   reads as a set of actions instead of plain text. No brand colors: it stays
+   inside the site's black/white identity. */
+.f-col a.social-pill {
+  margin-top: 0;
   padding: .5rem .85rem .5rem .7rem;
   border: 1px solid rgba(255, 255, 255, .22);
   border-radius: var(--radius-pill);
@@ -840,18 +840,20 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   color: var(--white);
   font-weight: 600;
   gap: .55em;
+  min-width: 9rem;
+  justify-content: space-between;
   white-space: nowrap;
   transition: color .2s var(--ease), background-color .2s var(--ease),
               border-color .2s var(--ease), transform .2s var(--ease);
 }
-.f-col a.social-wa:hover {
+.f-col a.social-pill:hover {
   background: var(--white);
   border-color: var(--white);
   color: var(--black);
   transform: translateY(-1px);
 }
-.social-wa .wa-icon { width: 16px; height: 16px; flex: none; }
-.social-wa .wa-arrow { font-size: .8em; opacity: .72; }
+.social-pill .social-icon { width: 16px; height: 16px; flex: none; }
+.social-pill .social-arrow { font-size: .8em; opacity: .72; }
 .f-news p { color: rgba(255, 255, 255, .62); font-size: .92rem; margin-bottom: 1.2rem; max-width: 30ch; }
 .news-form {
   display: flex;
@@ -1916,10 +1918,10 @@ body.lb-open { overflow: hidden; }
 .contact-block h3 { font-size: .78rem; letter-spacing: .26em; color: var(--muted); }
 .contact-block p, .contact-block a { margin-top: .45rem; font-size: 1.05rem; font-weight: 600; display: inline-flex; align-items: center; gap: .5em; }
 .contact-block a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.contact-block ul { display: grid; gap: .4rem; }
+.contact-block ul { display: grid; gap: .55rem; }
 .contact-block ul a { font-size: .95rem; }
-.contact-block a.social-wa {
-  margin-top: .55rem;
+.contact-block a.social-pill {
+  margin-top: 0;
   padding: .45rem .8rem .45rem .65rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
@@ -1928,12 +1930,14 @@ body.lb-open { overflow: hidden; }
   font-size: .92rem;
   font-weight: 600;
   gap: .55em;
+  min-width: 9rem;
+  justify-content: space-between;
   white-space: nowrap;
   text-decoration: none;
   transition: color .2s var(--ease), background-color .2s var(--ease),
               border-color .2s var(--ease);
 }
-.contact-block a.social-wa:hover {
+.contact-block a.social-pill:hover {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--white);
