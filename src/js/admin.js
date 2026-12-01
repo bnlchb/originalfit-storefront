@@ -26,6 +26,9 @@ window.TOF = window.TOF || {};
     heroSlides: [],     // [{ id, image_url, alt_text, link_url, sort_order, is_active }]
     heroUploadedUrl: '', // URL of image uploaded via dropzone (not yet saved)
     heroSaving: false,
+    catOriginalUrl: '',  // image_url the category form started with
+    catUploadedUrl: '',  // category image uploaded in this form session (not saved yet)
+    catUploading: false, // re-entry lock for the category uploader
     prodFilter: '',
     prodCatFilter: '',
     orderFilter: '',
@@ -770,8 +773,16 @@ function categoryLabel(slug) {
   /* -------------------------------------------------------- categories -- */
   function wireCategories() {
     const form = document.getElementById('cat-form');
+    const drop = document.getElementById('cat-drop');
+    const file = document.getElementById('cat-img-file');
+    const urlInput = document.getElementById('cat-img');
+
     document.getElementById('cat-new').addEventListener('click', () => openCategoryForm(null));
-    document.getElementById('cat-cancel').addEventListener('click', () => { form.hidden = true; });
+    document.getElementById('cat-cancel').addEventListener('click', () => {
+      discardPendingCategoryUpload();
+      resetCategoryImageState();
+      form.hidden = true;
+    });
 
     document.getElementById('cat-name').addEventListener('input', (e) => {
       const slug = document.getElementById('cat-slug');
@@ -782,6 +793,28 @@ function categoryLabel(slug) {
       document.getElementById('cat-slug').dataset.touched = '1';
     });
 
+    /* Category image upload — same drag & drop / browse pattern as products
+       and hero slides. Files go to the existing collection-images bucket
+       (public read, admin-only write); the saved category keeps one URL. */
+    drop.addEventListener('click', () => file.click());
+    drop.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); }
+    });
+    file.addEventListener('change', () => {
+      addCategoryImage(Array.from(file.files || []));
+      file.value = '';
+    });
+    ['dragenter', 'dragover'].forEach((ev) =>
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('is-drag'); }));
+    ['dragleave', 'drop'].forEach((ev) =>
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('is-drag'); }));
+    drop.addEventListener('drop', (e) => addCategoryImage(Array.from((e.dataTransfer || {}).files || [])));
+
+    urlInput.addEventListener('input', () => {
+      const url = urlInput.value.trim();
+      paintCategoryImage(url, url ? 'Image URL set' : 'No image uploaded');
+    });
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const saveBtn = form.querySelector('button[type="submit"]');
@@ -790,9 +823,10 @@ function categoryLabel(slug) {
       if (!name || !slug) { T.toast('Name and slug are required.'); return; }
 
       saveBtn.disabled = true;
+      const image_url = urlInput.value.trim() || null;
       const payload = {
         name, slug,
-        image_url: document.getElementById('cat-img').value.trim() || null,
+        image_url,
         description: document.getElementById('cat-desc').value.trim() || null,
       };
       const id = document.getElementById('cat-id').value;
@@ -802,8 +836,19 @@ function categoryLabel(slug) {
       saveBtn.disabled = false;
       const m = dbMsg(res, 'Could not save the category.');
       if (m) { T.toast(m); return; }
+
+      /* drop bucket files this save made obsolete: an upload the admin typed
+         over with a pasted URL, and the previous image when it changed */
+      if (S.catUploadedUrl && S.catUploadedUrl !== image_url) {
+        removeCategoryImage(S.catUploadedUrl);
+      }
+      if (S.catOriginalUrl && S.catOriginalUrl !== image_url) {
+        removeCategoryImageIfUnused(S.catOriginalUrl, Number(id) || -1);
+      }
+
       T.toast(id ? 'Category updated.' : 'Category created.');
       form.hidden = true;
+      resetCategoryImageState();
       await loadAll();
       paintTab();
     });
@@ -821,6 +866,7 @@ function categoryLabel(slug) {
         del.disabled = false;
         const m = dbMsg(res);   // foreign key guard explains products still attached
         if (m) { T.toast(m); return; }
+        removeCategoryImageIfUnused(c.image_url, id);
         T.toast('Category deleted.');
         await loadAll();
         paintTab();
@@ -828,7 +874,90 @@ function categoryLabel(slug) {
     });
   }
 
+  async function addCategoryImage(files) {
+    const imgs = files.filter((f) => f && /^image\//.test(f.type));
+    if (!imgs.length) { T.toast('Choose image files only.'); return; }
+    if (S.catUploading) { T.toast('An upload is already in progress.'); return; }
+    if (imgs.length > 1) T.toast('One image per category — using the first.');
+
+    const f = imgs[0];
+    const catName = document.getElementById('cat-name').value.trim();
+    const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const path = `admin/${Date.now()}-${slugify(catName).slice(0, 40) || 'category'}.${ext}`;
+
+    S.catUploading = true;
+    try {
+      const up = await T.sb.storage.from('collection-images').upload(path, f, {
+        contentType: f.type || 'image/jpeg',
+        cacheControl: '3600',
+        upsert: false,
+      });
+      const m = dbMsg(up, `Upload failed for “${f.name}”.`);
+      if (m) { T.toast(m); return; }
+
+      /* replace the pending upload from this same form session, if any */
+      if (S.catUploadedUrl && S.catUploadedUrl !== S.catOriginalUrl) {
+        removeCategoryImage(S.catUploadedUrl);
+      }
+
+      const url = T.sb.storage.from('collection-images').getPublicUrl(path).data.publicUrl;
+      S.catUploadedUrl = url;
+      document.getElementById('cat-img').value = url;
+      paintCategoryImage(url, `Image uploaded (${f.name})`);
+      T.toast('Image uploaded.');
+    } catch {
+      T.toast('Upload failed — check your connection.');
+    } finally {
+      S.catUploading = false;
+    }
+  }
+
+  function removeCategoryImage(url) {
+    const path = bucketPathOf(url, 'collection-images');
+    if (path) T.sb.storage.from('collection-images').remove([path]).catch(() => {});
+  }
+
+  function removeCategoryImageIfUnused(url, exceptId) {
+    const path = bucketPathOf(url, 'collection-images');
+    if (!path) return;
+    const stillUsed = S.categories.some((c) =>
+      Number(c.id) !== Number(exceptId) && c.image_url === url);
+    if (!stillUsed) T.sb.storage.from('collection-images').remove([path]).catch(() => {});
+  }
+
+  function discardPendingCategoryUpload() {
+    if (S.catUploadedUrl && S.catUploadedUrl !== S.catOriginalUrl) {
+      removeCategoryImage(S.catUploadedUrl);
+    }
+    S.catUploadedUrl = '';
+  }
+
+  function paintCategoryImage(url, countText) {
+    const wrap = document.getElementById('cat-preview');
+    const drop = document.getElementById('cat-drop');
+    const count = document.getElementById('cat-count');
+    const src = img(url);
+    if (src) {
+      wrap.style.display = 'block';
+      wrap.innerHTML = `<img src="${T.esc(src)}" alt="Category image preview">`;
+      drop.classList.add('has-image');
+    } else {
+      wrap.style.display = 'none';
+      wrap.innerHTML = '';
+      drop.classList.remove('has-image');
+    }
+    if (countText) count.textContent = countText;
+  }
+
+  function resetCategoryImageState() {
+    S.catOriginalUrl = '';
+    S.catUploadedUrl = '';
+    S.catUploading = false;
+    paintCategoryImage('', 'No image uploaded');
+  }
+
   function openCategoryForm(id) {
+    discardPendingCategoryUpload();
     const form = document.getElementById('cat-form');
     const c = id ? S.categories.find((x) => x.id === id) : null;
     document.getElementById('cat-form-title').textContent = c ? 'Edit category' : 'Add category';
@@ -839,6 +968,9 @@ function categoryLabel(slug) {
     slug.dataset.touched = c ? '1' : '';
     document.getElementById('cat-img').value = c ? (c.image_url || '') : '';
     document.getElementById('cat-desc').value = c ? (c.description || '') : '';
+    S.catOriginalUrl = c ? (c.image_url || '') : '';
+    S.catUploadedUrl = '';
+    paintCategoryImage(S.catOriginalUrl, S.catOriginalUrl ? 'Current image' : 'No image uploaded');
     form.hidden = false;
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     document.getElementById('cat-name').focus();

@@ -252,12 +252,24 @@
                   <input id="cat-slug" type="text" placeholder="hoodies (auto from name)" pattern="[a-z0-9-]+">
                 </div>
                 <div class="field field-wide">
-                  <label for="cat-img">Image URL</label>
-                  <input id="cat-img" type="url" placeholder="https://…">
+                  <label>Category image — upload or paste a URL</label>
+                  <div class="dropzone" id="cat-drop" tabindex="0" role="button" aria-label="Upload category image">
+                    <span class="dz-hint">Drop photos here, or <b>browse…</b></span>
+                    <span class="dz-count" id="cat-count">No image uploaded</span>
+                  </div>
+                  <input id="cat-img-file" type="file" accept="image/*" hidden>
+                  <div class="field">
+                    <label for="cat-img">Image URL</label>
+                    <input id="cat-img" type="url" placeholder="https://…">
+                  </div>
                 </div>
                 <div class="field field-wide">
                   <label for="cat-desc">Description</label>
                   <input id="cat-desc" type="text" placeholder="Short marketing line">
+                </div>
+                <div class="field field-wide">
+                  <label>Preview</label>
+                  <div id="cat-preview" class="hero-preview-wrap" style="display:none"></div>
                 </div>
               </div>
               <div class="btn-row">
