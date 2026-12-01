@@ -45,8 +45,8 @@ html, body { overflow-x: clip; }
 
   .contact-grid { grid-template-columns: 1fr; }
 
-  .collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .collection-grid .collection-card:last-child { grid-column: span 2; }
+  .collection-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .collection-cards .collection-card:last-child { grid-column: span 2; }
 
   .footer-grid {
     grid-template-columns: 1fr 1fr;
@@ -98,9 +98,9 @@ html, body { overflow-x: clip; }
     align-items: flex-start;
   }
 
-  .collection-grid { grid-template-columns: 1fr; }
-  .collection-grid .collection-card:last-child { grid-column: auto; }
-  .collection-card { aspect-ratio: 4 / 4.6; }
+  .collection-cards { grid-template-columns: 1fr; }
+  .collection-cards .collection-card:last-child { grid-column: auto; }
+  .collection-card { aspect-ratio: 3 / 4; }
 
   .value-grid { grid-template-columns: 1fr; }
 

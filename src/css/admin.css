@@ -153,6 +153,25 @@
 }
 .thumb-empty { display: inline-block; }
 
+/* category badge in product table */
+.cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  font-size: .64rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  padding: .28em .7em;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--white);
+}
+.cat-badge.cat-t-shirts { border-color: var(--ink); background: var(--ink); color: var(--white); }
+.cat-badge.cat-chapeaux { border-color: #4a4a4a; background: #e8e8e8; color: var(--ink); }
+.cat-badge.cat-sacoches { border-color: #8a8a8a; background: #f4f4f4; color: var(--ink); }
+
 .cell-strong { font-weight: 700; }
 .cell-muted { color: var(--muted); font-size: var(--fs-sm); }
 

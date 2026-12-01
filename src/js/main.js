@@ -11,6 +11,25 @@ window.TOF = window.TOF || {};
   const qs  = (sel, root = document) => root.querySelector(sel);
   const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+  /* Canonical collection slugs → display labels (mirrors products.js CATEGORY_LABELS).
+     Used for shop filter chips and collection cards — single source of truth. */
+  const SHOP_CATEGORIES = [
+    { slug: 't-shirts', label: 'T-Shirts' },
+    { slug: 'chapeaux', label: 'Chapeaux' },
+    { slug: 'sacoches', label: 'Sacoches' },
+  ];
+
+  /* Editorial placeholder photography for the three collection cards.
+     High-resolution Unsplash URLs — swap these in the admin console later. */
+  function collectionPhoto(slug) {
+    const bySlug = {
+      't-shirts':   'https://images.unsplash.com/photo-1503341514206-65b3e05810c8?q=80&w=1200&auto=format&fit=crop',
+      'chapeaux':   'https://images.unsplash.com/photo-1591057222794-02b620277fe8?q=80&w=1200&auto=format&fit=crop',
+      'sacoches':   'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?q=80&w=1200&auto=format&fit=crop',
+    };
+    return bySlug[slug] || bySlug['t-shirts'];
+  }
+
   T.ui = {
     qs, qsa,
     observeReveals(root = document) {
@@ -500,18 +519,26 @@ window.TOF = window.TOF || {};
       await T.products.renderCards(grid, items);
     }
 
-    /* Our Collections — rendered live from the categories table */
+    /* Our Collections — three editorial cards (T-Shirts, Chapeaux, Sacoches).
+       Each links to the shop filtered by its category slug. Editorial photos
+       are Unsplash placeholders the merchant can swap in the admin console. */
     const colGrid = qs('#home-collections');
     if (colGrid) {
-      const cats = await T.products.categories();
-      colGrid.innerHTML = cats.map((c, i) => `
-        <a class="collection-card reveal" href="${SHOP_URL('category=' + c.slug)}" style="--d:${Math.min(i * 90, 360)}ms">
-          <img src="${c.imageUrl}" alt="${T.esc(c.name)} collection" loading="lazy">
-          <div class="cc-body">
-            <h3 class="cc-name">${T.esc(c.name)}</h3>
-            <span class="cc-link">Discover <span class="arrow">→</span></span>
-          </div>
-        </a>`).join('');
+      const cards = SHOP_CATEGORIES.map((c, i) => {
+        const photo = collectionPhoto(c.slug);
+        return `
+          <a class="collection-card reveal" href="${SHOP_URL('category=' + c.slug)}" style="--d:${Math.min(i * 90, 360)}ms" aria-label="Discover ${T.esc(c.label)}">
+            <div class="cc-media">
+              <img src="${photo}" alt="${T.esc(c.label)} collection" loading="lazy" decoding="async">
+            </div>
+            <div class="cc-overlay" aria-hidden="true"></div>
+            <div class="cc-body">
+              <h3 class="cc-name">${T.esc(c.label)}</h3>
+              <span class="cc-link">Discover <span class="arrow">→</span></span>
+            </div>
+          </a>`;
+      }).join('');
+      colGrid.innerHTML = cards;
       T.ui.observeReveals(colGrid);
     }
   }
@@ -570,10 +597,10 @@ window.TOF = window.TOF || {};
     }
 
     if (chipsWrap) {
-      const cats = await T.products.categories();
-      const chips = [`<button class="fchip${!state.category && !state.sale ? ' is-on' : ''}" data-cat="">All</button>`]
-        .concat(cats.map((c) =>
-          `<button class="fchip${state.category === c.slug ? ' is-on' : ''}" data-cat="${c.slug}">${T.esc(c.name)}</button>`))
+      const chips = [
+        `<button class="fchip${!state.category && !state.sale ? ' is-on' : ''}" data-cat="">All</button>`
+      ].concat(SHOP_CATEGORIES.map((c) =>
+        `<button class="fchip${state.category === c.slug ? ' is-on' : ''}" data-cat="${c.slug}">${T.esc(c.label)}</button>`))
         .concat([`<button class="fchip${state.sale ? ' is-on' : ''}" data-sale="1">On Sale</button>`]);
       chipsWrap.innerHTML = chips.join('');
 
@@ -887,15 +914,21 @@ window.TOF = window.TOF || {};
     const grid = qs('#collections-grid');
     if (!grid) return;
     const paint = async () => {
-      const cats = await T.products.categories();
-      grid.innerHTML = cats.map((c) => `
-        <a class="collection-card reveal" href="${SHOP_URL('category=' + c.slug)}" style="--d:${Math.min(cats.indexOf(c) * 90, 360)}ms">
-          <img src="${c.imageUrl}" alt="${T.esc(c.name)} collection">
-          <div class="cc-body">
-            <h3 class="cc-name">${T.esc(c.name)}</h3>
-            <span class="cc-link">Discover <span class="arrow">→</span></span>
-          </div>
-        </a>`).join('');
+      const cards = SHOP_CATEGORIES.map((c, i) => {
+        const photo = collectionPhoto(c.slug);
+        return `
+          <a class="collection-card reveal" href="${SHOP_URL('category=' + c.slug)}" style="--d:${Math.min(i * 90, 360)}ms" aria-label="Discover ${T.esc(c.label)}">
+            <div class="cc-media">
+              <img src="${photo}" alt="${T.esc(c.label)} collection" loading="lazy" decoding="async">
+            </div>
+            <div class="cc-overlay" aria-hidden="true"></div>
+            <div class="cc-body">
+              <h3 class="cc-name">${T.esc(c.label)}</h3>
+              <span class="cc-link">Discover <span class="arrow">→</span></span>
+            </div>
+          </a>`;
+      }).join('');
+      grid.innerHTML = cards;
       T.ui.observeReveals(grid);
     };
     await paint();

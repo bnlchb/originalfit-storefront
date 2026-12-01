@@ -47,7 +47,9 @@ create table if not exists public.products (
   image_url       text          not null,
   images          jsonb         not null default '[]'::jsonb
                     check (jsonb_typeof(images) = 'array' and jsonb_array_length(images) <= 10),
-  category_id     bigint        not null references public.categories (id) on delete restrict,
+  category_id     bigint        references public.categories (id) on delete restrict,
+  category        text          not null default 't-shirts'
+                    check (category in ('t-shirts', 'chapeaux', 'sacoches')),
   stock           integer       not null default 0 check (stock >= 0),
   is_new          boolean       not null default false,
   is_best_seller  boolean       not null default false,
@@ -57,6 +59,7 @@ create table if not exists public.products (
 );
 
 create index if not exists products_category_idx on public.products (category_id);
+create index if not exists products_category_slug_idx on public.products (category);
 create index if not exists products_active_idx   on public.products (is_active, created_at desc);
 -- ============================================================================
 -- 2b. PRODUCT SIZES — per-size stock (migration 0009)

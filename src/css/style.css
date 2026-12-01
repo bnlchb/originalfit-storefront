@@ -739,62 +739,135 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 
 
 /* ------------------------------------------------------------ collections -- */
-.collection-grid {
+.collections-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-bottom: clamp(28px, 4.5vw, 52px);
+  flex-wrap: wrap;
+}
+.collections-head { display: flex; flex-direction: column; gap: .7rem; max-width: 46ch; }
+.collections-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  letter-spacing: -.015em;
+  text-transform: uppercase;
+  color: var(--ink);
+  line-height: 1.06;
+}
+.collections-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.collections-all {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+  color: var(--ink);
+  padding-bottom: .35em;
+  position: relative;
+  white-space: nowrap;
+}
+.collections-all::after {
+  content: "";
+  position: absolute;
+  left: 0; bottom: 0;
+  width: 100%; height: 1.5px;
+  background: currentColor;
+  transform: scaleX(1);
+  transform-origin: left;
+  transition: transform var(--ease) .35s;
+}
+.collections-all:hover::after { transform: scaleX(.4); transform-origin: right; }
+.collections-all .arrow { transition: transform var(--ease) .3s; }
+.collections-all:hover .arrow { transform: translateX(4px); }
+
+.collection-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(18px, 2.4vw, 30px);
+  gap: 24px;
 }
 .collection-card {
   position: relative;
   display: block;
-  border-radius: var(--radius-md);
+  border-radius: 20px;
   overflow: hidden;
-  aspect-ratio: 3 / 4.1;
+  aspect-ratio: 3 / 4;
   isolation: isolate;
+  background: #000;
 }
-.collection-card img {
+.collection-card .cc-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.collection-card .cc-media img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 1s var(--ease);
-  z-index: -2;
+  object-position: center;
+  transition: transform 500ms var(--ease-io);
+  display: block;
 }
-.collection-card:hover img { transform: scale(1.07); }
-.collection-card::after {
-  content: "";
+.collection-card .cc-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(8, 8, 8, .08) 34%, rgba(8, 8, 8, .74) 86%);
-  z-index: -1;
-  transition: opacity .5s var(--ease);
+  background: linear-gradient(to top, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.15) 45%, transparent 100%);
+  z-index: 1;
 }
-.collection-card:hover::after { opacity: .94; }
-.cc-body {
+.collection-card .cc-body {
   position: absolute;
   inset: auto 0 0;
   padding: clamp(1.2rem, 2.6vw, 2rem);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
   color: var(--white);
 }
-.cc-name {
+.collection-card .cc-name {
+  margin: 0;
   font-size: clamp(1.5rem, 2.6vw, 2rem);
   font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
   color: var(--white);
+  line-height: 1.1;
 }
-.cc-link {
+.collection-card .cc-link {
   display: inline-flex;
   align-items: center;
   gap: .5em;
-  margin-top: .55rem;
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: .26em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, .92);
+  color: rgba(255,255,255,.95);
 }
-.cc-link .arrow { transition: transform var(--ease) .3s; }
+.collection-card .cc-link .arrow {
+  transition: transform var(--ease) .3s;
+  display: inline-block;
+}
+.collection-card:hover .cc-media img { transform: scale(1.05); }
 .collection-card:hover .cc-link .arrow { transform: translateX(5px); }
+
+/* collections responsive */
+@media (max-width: 940px) {
+  .collection-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+}
+@media (max-width: 640px) {
+  .collection-cards { grid-template-columns: 1fr; gap: 20px; }
+}
 
 /* ----------------------------------------------------------------- footer -- */
 .site-footer {

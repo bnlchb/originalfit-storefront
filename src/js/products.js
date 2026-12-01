@@ -40,6 +40,24 @@ window.TOF = window.TOF || {};
 
   const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
+  /* Canonical collection slugs → display labels. Single source of truth for
+     the three product categories (t-shirts, chapeaux, sacoches). Slugs are
+     always stored lowercase in the DB `category` column. */
+  const CATEGORY_LABELS = {
+    't-shirts': 'T-Shirts',
+    'chapeaux': 'Chapeaux',
+    'sacoches': 'Sacoches',
+  };
+
+  /** Turn a category slug into a human display label. Unknown slugs are
+      title-cased gracefully so the UI never shows a raw slug. */
+  function categoryLabel(slug) {
+    const s = String(slug || '').toLowerCase().trim();
+    if (CATEGORY_LABELS[s]) return CATEGORY_LABELS[s];
+    if (!s) return 'T-Shirts';
+    return s.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  }
+
   /** Collapse raw product_sizes rows into [{size, stock}] ordered XS→XXL.
       Sizes outside the canonical ladder (e.g. 'One Size', migration 0011)
       are preserved and appended after it. Returns null when the product has
@@ -69,8 +87,10 @@ window.TOF = window.TOF || {};
       imageUrl: row.image_url,
       images: Array.isArray(row.images) ? row.images.filter((u) => typeof u === 'string' && u) : [],
       categoryId: row.category_id,
-      categorySlug: catSlug || row.category_slug || '',
-      categoryName: catName || row.category_name || '',
+      /* The `category` column (migration 0013) is the source of truth; the
+         categories-table join is kept as a fallback for legacy rows. */
+      categorySlug: (row.category || '').toLowerCase() || catSlug || '',
+      categoryName: categoryLabel(row.category) || catName || '',
       stock: Number(row.stock) || 0,
       sizes: normalizeSizes(sizeRows),
       isNew: !!row.is_new,

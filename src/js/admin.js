@@ -27,6 +27,7 @@ window.TOF = window.TOF || {};
     heroUploadedUrl: '', // URL of image uploaded via dropzone (not yet saved)
     heroSaving: false,
     prodFilter: '',
+    prodCatFilter: '',
     orderFilter: '',
     activeTab: 'products',
     prodPhotos: [],     // [{url, name}] — uploaded photos for the product form
@@ -34,6 +35,19 @@ window.TOF = window.TOF || {};
     prodSaving: false,  // re-entry lock — one save in flight at a time
   };
   const MAX_PHOTOS = 10;
+
+/* Canonical category tags used in the product create/edit forms.
+   Mirrors products.js CATEGORY_LABELS and the DB CHECK constraint. */
+const CATEGORY_TAGS = [
+  { value: 't-shirts', label: 'T-Shirts' },
+  { value: 'chapeaux', label: 'Chapeaux' },
+  { value: 'sacoches', label: 'Sacoches' },
+];
+
+function categoryLabel(slug) {
+  const found = CATEGORY_TAGS.find((c) => c.value === String(slug || '').toLowerCase());
+  return found ? found.label : String(slug || '').replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
   /* ------------------------------------------------------------ helpers -- */
   function fmtDT(iso) {
@@ -354,6 +368,11 @@ window.TOF = window.TOF || {};
       paintProducts();
     });
 
+    document.getElementById('prod-cat-filter').addEventListener('change', (e) => {
+      S.prodCatFilter = e.target.value;
+      paintProducts();
+    });
+
     wireProductGallery();
 
     /* One Size ↔ ladder mutual exclusion updates as the admin types */
@@ -539,7 +558,7 @@ window.TOF = window.TOF || {};
     document.getElementById('prod-form-title').textContent = p ? 'Edit product' : 'Add product';
     document.getElementById('prod-id').value = p ? p.id : '';
     document.getElementById('prod-name').value = p ? p.name : '';
-    fillCategoryOptions(document.getElementById('prod-cat'), p ? p.category_id : null);
+    fillCategoryOptions(document.getElementById('prod-cat'), p ? (p.category || 't-shirts') : 't-shirts');
     document.getElementById('prod-price').value = p ? num(p.price) : '';
     document.getElementById('prod-orig').value = p && p.original_price ? num(p.original_price) : '';
     // per-size stock (0009): size rows when configured; a legacy product gets
@@ -589,10 +608,9 @@ window.TOF = window.TOF || {};
     one.closest('.sz-cell').classList.toggle('is-off', !oneHas && ladderHas);
   }
 
-  function fillCategoryOptions(sel, selectedId) {
-    sel.innerHTML = S.categories.map((c) =>
-      `<option value="${c.id}"${c.id === selectedId ? ' selected' : ''}>${T.esc(c.name)}</option>`).join('')
-      || '<option value="">— add a category first —</option>';
+  function fillCategoryOptions(sel, selectedValue) {
+    sel.innerHTML = CATEGORY_TAGS.map((c) =>
+      `<option value="${c.value}"${c.value === selectedValue ? ' selected' : ''}>${T.esc(c.label)}</option>`).join('');
   }
 
   /* wrapper: hard re-entry lock — stacked submit listeners, a double click or
@@ -612,9 +630,9 @@ window.TOF = window.TOF || {};
   async function saveProductRun() {
     const saveBtn = document.getElementById('prod-save');
     const name = document.getElementById('prod-name').value.trim();
-    const category_id = Number(document.getElementById('prod-cat').value) || null;
+    const category = document.getElementById('prod-cat').value;
     const price = num(document.getElementById('prod-price').value, NaN);
-    if (!name || !category_id || !Number.isFinite(price)) {
+    if (!name || !category || !Number.isFinite(price)) {
       T.toast('Name, category and a valid price are required.');
       return;
     }
@@ -662,7 +680,7 @@ window.TOF = window.TOF || {};
         original_price: originalRaw === '' ? null : Math.round(num(originalRaw) * 100) / 100,
         image_url: images[0] || '',
         images,
-        category_id,
+        category,
         stock: totalStock,
         is_new: document.getElementById('prod-newflag').checked,
         is_best_seller: document.getElementById('prod-best').checked,
@@ -717,24 +735,16 @@ window.TOF = window.TOF || {};
   function paintProducts() {
     const tb = document.getElementById('prod-rows');
     const list = S.products.filter((p) =>
-      !S.prodFilter || (p.name || '').toLowerCase().includes(S.prodFilter)
-        || (p.description || '').toLowerCase().includes(S.prodFilter));
+      (!S.prodFilter || (p.name || '').toLowerCase().includes(S.prodFilter)
+        || (p.description || '').toLowerCase().includes(S.prodFilter))
+      && (!S.prodCatFilter || p.category === S.prodCatFilter));
 
-    if (!S.categories.length) {
-      tb.innerHTML = '<tr><td colspan="7"><p class="admin-note-inline">Create at least one category first.</p></td></tr>';
-      return;
-    }
     if (!list.length) {
       tb.innerHTML = '<tr><td colspan="7"><p class="admin-note-inline">'
-        + (S.products.length ? 'No match for “' + T.esc(S.prodFilter) + '”.' : 'No products yet — click “＋ New product”.')
+        + (S.products.length ? 'No match for your filters.' : 'No products yet — click “＋ New product”.')
         + '</p></td></tr>';
       return;
     }
-
-    const catName = (id) => {
-      const c = S.categories.find((x) => x.id === id);
-      return c ? c.name : '—';
-    };
 
     tb.innerHTML = list.map((p) => `
       <tr>
@@ -745,7 +755,7 @@ window.TOF = window.TOF || {};
           <div class="cell-strong">${T.esc(p.name)}</div>
           <div class="cell-muted">${p.is_new ? 'NEW ' : ''}${p.is_best_seller ? 'BEST ' : ''}${T.esc(String(p.description || '')).slice(0, 64)}</div>
         </td>
-        <td>${T.esc(catName(p.category_id))}</td>
+        <td><span class="cat-badge cat-${String(p.category || 't-shirts').replace(/[^a-z0-9]/g, '-')}">${T.esc(categoryLabel(p.category))}</span></td>
         <td>${T.money(num(p.price))}${p.original_price ? `<br><s>${T.money(num(p.original_price))}</s>` : ''}</td>
         <td>${p.stock}</td>
         <td><span class="status-pill ${p.is_active ? 'paid' : 'cancelled'}">${p.is_active ? 'live' : 'hidden'}</span></td>
