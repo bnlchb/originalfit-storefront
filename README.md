@@ -186,5 +186,7 @@ migration 0009: the set determines which sizes are orderable, a product without
 size rows keeps its single stock number, and `products.stock` auto-syncs to the
 size total), manage categories, view all orders and move their status along
 `pending → paid → shipped → delivered / cancelled`, read/delete contact messages,
-manage the newsletter list. Ordered items keep their line (with their size) even
-if the product is deleted (`on delete set null`).
+manage the newsletter list. Categories double as curated collections: each one
+takes a photo and appears on Home / Collections, and products can optionally be
+assigned to a collection from the product form. Ordered items keep their line
+(with their size) even if the product is deleted (`on delete set null`).

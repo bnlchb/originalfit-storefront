@@ -54,6 +54,41 @@ window.TOF = window.TOF || {};
   const PRODUCTS_URL = (id) => T.url('product.html?id=' + encodeURIComponent(id));
   const SHOP_URL = (extra = '') => T.url('shop.html') + (extra ? (extra.startsWith('?') ? '' : '?') + extra : '');
 
+  /* Curated collections come from the admin Categories tab (categories table:
+     name, slug, image_url). They sit alongside the three fixed shop types;
+     each card opens the shop filtered by ?collection=<slug>. */
+  async function paintCuratedCollections(grid) {
+    if (!grid) return;
+    const section = grid.closest('section');
+    let cats = [];
+    try { cats = await T.products.categories(); } catch { cats = []; }
+    const list = (cats || []).filter((c) => c && c.slug && c.name);
+    if (!list.length) {
+      if (section) section.hidden = true;
+      return;
+    }
+    grid.innerHTML = list.map((c, i) => {
+      const photo = c.imageUrl || '';
+      const href = SHOP_URL('collection=' + encodeURIComponent(c.slug));
+      return `
+        <a class="collection-card reveal${photo ? '' : ' is-plain'}" href="${href}" style="--d:${Math.min(i * 90, 360)}ms" aria-label="Discover ${T.esc(c.name)}">
+          ${photo ? `<div class="cc-media">
+            <img src="${T.esc(photo)}" alt="${T.esc(c.name)} collection" loading="lazy" decoding="async">
+          </div>` : ''}
+          <div class="cc-overlay" aria-hidden="true"></div>
+          <div class="cc-body">
+            <h3 class="cc-name">${T.esc(c.name)}</h3>
+            <span class="cc-link">Discover <span class="arrow">→</span></span>
+          </div>
+        </a>`;
+    }).join('');
+    if (section) section.hidden = false;
+    T.ui.observeReveals(grid);
+    if (section && location.hash === '#curated-collections') {
+      requestAnimationFrame(() => section.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    }
+  }
+
   function lockScroll(on) {
     document.body.classList.toggle('no-scroll', !!on);
     // preserve scrollbar width to avoid layout shift on desktop
@@ -541,6 +576,9 @@ window.TOF = window.TOF || {};
       colGrid.innerHTML = cards;
       T.ui.observeReveals(colGrid);
     }
+
+    const curatedGrid = qs('#home-curated');
+    if (curatedGrid) await paintCuratedCollections(curatedGrid);
   }
 
   /* ------------------------------------------------------------ shop page -- */
@@ -551,12 +589,14 @@ window.TOF = window.TOF || {};
     const params = new URLSearchParams(location.search);
     const state = {
       category: params.get('category') || '',
+      collection: params.get('collection') || '',
       sale: params.get('filter') === 'sale',
       q: params.get('q') || '',
       sort: params.get('sort') || 'best',
     };
 
     const chipsWrap = qs('#chips');
+    const colSel = qs('#shop-collection');
     const sortSel = qs('#sort');
     const qInput = qs('#shop-q');
     const countEl = qs('#result-count');
@@ -568,6 +608,7 @@ window.TOF = window.TOF || {};
     function pushURL() {
       const usp = new URLSearchParams();
       state.category && usp.set('category', state.category);
+      state.collection && usp.set('collection', state.collection);
       state.sale && usp.set('filter', 'sale');
       state.q.trim() && usp.set('q', state.q.trim());
       state.sort !== 'best' && usp.set('sort', state.sort);
@@ -575,10 +616,30 @@ window.TOF = window.TOF || {};
       history.replaceState(null, '', location.pathname + (q ? '?' + q : ''));
     }
 
+    function syncChips() {
+      if (!chipsWrap) return;
+      qsa('.fchip', chipsWrap).forEach((c) => {
+        const on = c.dataset.sale ? state.sale
+          : c.dataset.cat ? state.category === c.dataset.cat
+          : !state.category && !state.sale && !state.collection;
+        c.classList.toggle('is-on', !!on);
+      });
+    }
+
     async function refresh() {
       T.products.skeletonCards(grid, 8);
+      /* resolve the collection slug against the live categories table */
+      const cats = await T.products.categories().catch(() => []);
+      const collection = state.collection ? cats.find((c) => c.slug === state.collection) : null;
+      if (state.collection && !collection) {
+        state.collection = '';
+        if (colSel) colSel.value = '';
+        pushURL();
+        syncChips();
+      }
       const items = await T.products.list({
         category: state.category || undefined,
+        collectionId: collection ? collection.id : undefined,
         sale: state.sale || undefined,
         q: state.q.trim() || undefined,
         sort: state.sort,
@@ -591,33 +652,38 @@ window.TOF = window.TOF || {};
       emptyEl.hidden = items.length > 0;
       const title = qs('#shop-title');
       if (title) {
-        const cat = items[0] && items[0].categoryName && state.category ? items[0].categoryName : 'ALL PRODUCTS';
-        title.textContent = state.sale ? 'ON SALE' : cat;
+        const cat = state.category
+          ? (SHOP_CATEGORIES.find((c) => c.slug === state.category) || {}).label || ''
+          : '';
+        title.textContent = state.sale ? 'ON SALE'
+          : collection ? collection.name
+          : cat || 'ALL PRODUCTS';
       }
     }
 
     if (chipsWrap) {
       const chips = [
-        `<button class="fchip${!state.category && !state.sale ? ' is-on' : ''}" data-cat="">All</button>`
+        `<button class="fchip" data-cat="">All</button>`
       ].concat(SHOP_CATEGORIES.map((c) =>
-        `<button class="fchip${state.category === c.slug ? ' is-on' : ''}" data-cat="${c.slug}">${T.esc(c.label)}</button>`))
-        .concat([`<button class="fchip${state.sale ? ' is-on' : ''}" data-sale="1">On Sale</button>`]);
+        `<button class="fchip" data-cat="${c.slug}">${T.esc(c.label)}</button>`))
+        .concat([`<button class="fchip" data-sale="1">On Sale</button>`]);
       chipsWrap.innerHTML = chips.join('');
+      syncChips();
 
       chipsWrap.addEventListener('click', (e) => {
         const chip = e.target.closest('.fchip');
         if (!chip) return;
-        qsa('.fchip', chipsWrap).forEach((c) => c.classList.remove('is-on'));
-        chip.classList.add('is-on');
         if (chip.dataset.sale) {
-          state.sale = true; state.category = '';
-          qsa('[data-cat]', chipsWrap).forEach((c) => { if (c.dataset.cat) c.classList.remove('is-on'); });
+          state.sale = true; state.category = ''; state.collection = '';
+          if (colSel) colSel.value = '';
+        } else if (chip.dataset.cat) {
+          state.category = chip.dataset.cat; state.sale = false; state.collection = '';
+          if (colSel) colSel.value = '';
         } else {
-          state.category = chip.dataset.cat; state.sale = false;
-          const saleChip = chipsWrap.querySelector('[data-sale]');
-          if (saleChip) saleChip.classList.remove('is-on');
+          state.category = ''; state.sale = false; state.collection = '';
+          if (colSel) colSel.value = '';
         }
-        pushURL(); refresh();
+        pushURL(); syncChips(); refresh();
       });
     }
 
@@ -630,15 +696,32 @@ window.TOF = window.TOF || {};
       });
     }
     qs('#shop-clear')?.addEventListener('click', () => {
-      state.category = ''; state.sale = false; state.q = ''; state.sort = 'best';
+      state.category = ''; state.collection = ''; state.sale = false; state.q = ''; state.sort = 'best';
       if (qInput) qInput.value = '';
       if (sortSel) sortSel.value = 'best';
-      pushURL(); refresh();
+      if (colSel) colSel.value = '';
+      pushURL(); syncChips(); refresh();
       qs('#shop-grid') && document.dispatchEvent(new Event('tof:filters-cleared'));
-      qsa('.fchip', chipsWrap).forEach((c) => c.classList.toggle('is-on', !c.dataset.cat && !c.dataset.sale));
     });
 
     await refresh();
+
+    /* collection filter appears only when the admin has categories */
+    if (colSel) {
+      const cats = await T.products.categories().catch(() => []);
+      if (!cats.length) {
+        colSel.hidden = true;
+      } else {
+        colSel.innerHTML = '<option value="">All collections</option>'
+          + cats.map((c) => `<option value="${T.esc(c.slug)}"${c.slug === state.collection ? ' selected' : ''}>${T.esc(c.name)}</option>`).join('');
+        colSel.hidden = false;
+        colSel.addEventListener('change', () => {
+          state.collection = colSel.value;
+          if (state.collection) { state.category = ''; state.sale = false; }
+          pushURL(); syncChips(); refresh();
+        });
+      }
+    }
   }
 
   /* ------------------------------------------------------- product page -- */
@@ -932,6 +1015,9 @@ window.TOF = window.TOF || {};
       T.ui.observeReveals(grid);
     };
     await paint();
+
+    const curatedGrid = qs('#collections-curated');
+    if (curatedGrid) await paintCuratedCollections(curatedGrid);
   }
 
   /* --------------------------------------------------- contact/about page -- */

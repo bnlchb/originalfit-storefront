@@ -562,6 +562,7 @@ function categoryLabel(slug) {
     document.getElementById('prod-id').value = p ? p.id : '';
     document.getElementById('prod-name').value = p ? p.name : '';
     fillCategoryOptions(document.getElementById('prod-cat'), p ? (p.category || 't-shirts') : 't-shirts');
+    fillCollectionOptions(document.getElementById('prod-collection'), p ? p.category_id : '');
     document.getElementById('prod-price').value = p ? num(p.price) : '';
     document.getElementById('prod-orig').value = p && p.original_price ? num(p.original_price) : '';
     // per-size stock (0009): size rows when configured; a legacy product gets
@@ -614,6 +615,15 @@ function categoryLabel(slug) {
   function fillCategoryOptions(sel, selectedValue) {
     sel.innerHTML = CATEGORY_TAGS.map((c) =>
       `<option value="${c.value}"${c.value === selectedValue ? ' selected' : ''}>${T.esc(c.label)}</option>`).join('');
+  }
+
+  /* Optional collection (categories table) — the storefront's curated cards
+     filter by category_id, so the select stays empty when no categories exist. */
+  function fillCollectionOptions(sel, selectedId) {
+    const chosen = selectedId == null || selectedId === '' ? '' : String(selectedId);
+    sel.innerHTML = '<option value="">— No collection —</option>'
+      + S.categories.map((c) =>
+        `<option value="${c.id}"${String(c.id) === chosen ? ' selected' : ''}>${T.esc(c.name)}</option>`).join('');
   }
 
   /* wrapper: hard re-entry lock — stacked submit listeners, a double click or
@@ -676,6 +686,7 @@ function categoryLabel(slug) {
       const totalStock = sizeRows.reduce((s, r) => s + r.stock, 0);
 
       const originalRaw = document.getElementById('prod-orig').value;
+      const collectionRaw = document.getElementById('prod-collection').value;
       const payload = {
         name,
         description: document.getElementById('prod-desc').value.trim(),
@@ -684,6 +695,7 @@ function categoryLabel(slug) {
         image_url: images[0] || '',
         images,
         category,
+        category_id: collectionRaw ? Number(collectionRaw) : null,
         stock: totalStock,
         is_new: document.getElementById('prod-newflag').checked,
         is_best_seller: document.getElementById('prod-best').checked,
@@ -749,7 +761,11 @@ function categoryLabel(slug) {
       return;
     }
 
-    tb.innerHTML = list.map((p) => `
+    tb.innerHTML = list.map((p) => {
+      const col = p.category_id
+        ? S.categories.find((c) => Number(c.id) === Number(p.category_id))
+        : null;
+      return `
       <tr>
         <td>${img(p.image_url)
           ? `<img class="thumb" src="${img(p.image_url)}" alt="${T.esc(p.name)}">`
@@ -758,7 +774,7 @@ function categoryLabel(slug) {
           <div class="cell-strong">${T.esc(p.name)}</div>
           <div class="cell-muted">${p.is_new ? 'NEW ' : ''}${p.is_best_seller ? 'BEST ' : ''}${T.esc(String(p.description || '')).slice(0, 64)}</div>
         </td>
-        <td><span class="cat-badge cat-${String(p.category || 't-shirts').replace(/[^a-z0-9]/g, '-')}">${T.esc(categoryLabel(p.category))}</span></td>
+        <td><span class="cat-badge cat-${String(p.category || 't-shirts').replace(/[^a-z0-9]/g, '-')}">${T.esc(categoryLabel(p.category))}</span>${col ? `<div class="cell-muted">${T.esc(col.name)}</div>` : ''}</td>
         <td>${T.money(num(p.price))}${p.original_price ? `<br><s>${T.money(num(p.original_price))}</s>` : ''}</td>
         <td>${p.stock}</td>
         <td><span class="status-pill ${p.is_active ? 'paid' : 'cancelled'}">${p.is_active ? 'live' : 'hidden'}</span></td>
@@ -767,7 +783,8 @@ function categoryLabel(slug) {
           <button class="x-btn" type="button" data-edit="${p.id}">Edit</button>
           <button class="x-btn is-danger" type="button" data-del="${p.id}">Delete</button>
         </td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
   }
 
   /* -------------------------------------------------------- categories -- */

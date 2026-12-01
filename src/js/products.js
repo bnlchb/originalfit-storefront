@@ -196,6 +196,7 @@ window.TOF = window.TOF || {};
     await loadOnce();
     let out = state.products.slice();
     if (opts.category) out = out.filter((p) => p.categorySlug === opts.category);
+    if (opts.collectionId) out = out.filter((p) => Number(p.categoryId) === Number(opts.collectionId));
     if (opts.sale) out = out.filter((p) => p.originalPrice);
     if (opts.q) {
       const q = String(opts.q).toLowerCase();

@@ -47,6 +47,9 @@ html, body { overflow-x: clip; }
 
   .collection-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .collection-cards .collection-card:last-child { grid-column: span 2; }
+  /* curated cards flow naturally — no full-row last card */
+  .collection-cards.curated-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+  .collection-cards.curated-grid .collection-card:last-child { grid-column: auto; }
 
   .footer-grid {
     grid-template-columns: 1fr 1fr;
@@ -100,6 +103,7 @@ html, body { overflow-x: clip; }
 
   .collection-cards { grid-template-columns: 1fr; }
   .collection-cards .collection-card:last-child { grid-column: auto; }
+  .collection-cards.curated-grid { grid-template-columns: 1fr; }
   .collection-card { aspect-ratio: 3 / 4; }
 
   .value-grid { grid-template-columns: 1fr; }
@@ -110,7 +114,8 @@ html, body { overflow-x: clip; }
   .form-row { grid-template-columns: 1fr; }
 
   .shop-toolbar { flex-direction: column; align-items: stretch; }
-  .shop-controls { justify-content: space-between; }
+  .shop-controls { justify-content: space-between; flex-wrap: wrap; gap: .6rem; }
+  .shop-controls .sort-select { width: 100%; min-width: 0; }
   .result-count { display: none; }
 
   .cart-item { grid-template-columns: 64px 1fr; }
