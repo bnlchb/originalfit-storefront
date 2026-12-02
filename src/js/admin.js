@@ -73,6 +73,16 @@ window.TOF = window.TOF || {};
     return c ? Number(c.id) : null;
   }
 
+  /* Until migration 0014 is applied, old databases still have
+     products_category_check restricting the legacy `category` text to the
+     original three slugs. Keep that mirror valid; `category_id` carries the
+     real family, and the migration/trigger rewrites the text afterwards. */
+  const LEGACY_CATEGORY_SLUGS = ['t-shirts', 'chapeaux', 'sacoches'];
+  function legacyCategorySlug(category) {
+    const slug = String((category && category.slug) || '').toLowerCase();
+    return LEGACY_CATEGORY_SLUGS.includes(slug) ? slug : 't-shirts';
+  }
+
   /* ------------------------------------------------------------ helpers -- */
   function fmtDT(iso) {
     try {
@@ -720,7 +730,7 @@ window.TOF = window.TOF || {};
         original_price: originalRaw === '' ? null : Math.round(num(originalRaw) * 100) / 100,
         image_url: images[0] || '',
         images,
-        category: category.slug,
+        category: legacyCategorySlug(category),
         category_id: category.id,
         stock: totalStock,
         is_new: document.getElementById('prod-newflag').checked,
