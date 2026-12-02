@@ -54,41 +54,6 @@ window.TOF = window.TOF || {};
   const PRODUCTS_URL = (id) => T.url('product.html?id=' + encodeURIComponent(id));
   const SHOP_URL = (extra = '') => T.url('shop.html') + (extra ? (extra.startsWith('?') ? '' : '?') + extra : '');
 
-  /* Curated collections come from the admin Categories tab (categories table:
-     name, slug, image_url). They sit alongside the three fixed shop types;
-     each card opens the shop filtered by ?collection=<slug>. */
-  async function paintCuratedCollections(grid) {
-    if (!grid) return;
-    const section = grid.closest('section');
-    let cats = [];
-    try { cats = await T.products.categories(); } catch { cats = []; }
-    const list = (cats || []).filter((c) => c && c.slug && c.name);
-    if (!list.length) {
-      if (section) section.hidden = true;
-      return;
-    }
-    grid.innerHTML = list.map((c, i) => {
-      const photo = c.imageUrl || '';
-      const href = SHOP_URL('collection=' + encodeURIComponent(c.slug));
-      return `
-        <a class="collection-card reveal${photo ? '' : ' is-plain'}" href="${href}" style="--d:${Math.min(i * 90, 360)}ms" aria-label="Discover ${T.esc(c.name)}">
-          ${photo ? `<div class="cc-media">
-            <img src="${T.esc(photo)}" alt="${T.esc(c.name)} collection" loading="lazy" decoding="async">
-          </div>` : ''}
-          <div class="cc-overlay" aria-hidden="true"></div>
-          <div class="cc-body">
-            <h3 class="cc-name">${T.esc(c.name)}</h3>
-            <span class="cc-link">Discover <span class="arrow">→</span></span>
-          </div>
-        </a>`;
-    }).join('');
-    if (section) section.hidden = false;
-    T.ui.observeReveals(grid);
-    if (section && location.hash === '#curated-collections') {
-      requestAnimationFrame(() => section.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-    }
-  }
-
   function lockScroll(on) {
     document.body.classList.toggle('no-scroll', !!on);
     // preserve scrollbar width to avoid layout shift on desktop
@@ -576,9 +541,6 @@ window.TOF = window.TOF || {};
       colGrid.innerHTML = cards;
       T.ui.observeReveals(colGrid);
     }
-
-    const curatedGrid = qs('#home-curated');
-    if (curatedGrid) await paintCuratedCollections(curatedGrid);
   }
 
   /* ------------------------------------------------------------ shop page -- */
@@ -1015,9 +977,6 @@ window.TOF = window.TOF || {};
       T.ui.observeReveals(grid);
     };
     await paint();
-
-    const curatedGrid = qs('#collections-curated');
-    if (curatedGrid) await paintCuratedCollections(curatedGrid);
   }
 
   /* --------------------------------------------------- contact/about page -- */

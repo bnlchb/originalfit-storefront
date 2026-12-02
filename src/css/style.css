@@ -794,12 +794,6 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
-/* Admin-curated collections: however many categories exist, cards keep a
-   sensible width instead of stretching a sparse three-column row. */
-.collection-cards.curated-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
-}
-#curated-collections { scroll-margin-top: 90px; }
 .collection-card {
   position: relative;
   display: block;
@@ -808,13 +802,6 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   aspect-ratio: 3 / 4;
   isolation: isolate;
   background: #000;
-}
-/* a category without a photo still gets a deliberate cover, never a
-   mismatched stock image or a broken-image icon */
-.collection-card.is-plain {
-  background:
-    radial-gradient(circle at 80% 16%, rgba(255,255,255,.16), transparent 46%),
-    linear-gradient(160deg, #262626 0%, #111 58%, #050505 100%);
 }
 .collection-card .cc-media {
   position: absolute;

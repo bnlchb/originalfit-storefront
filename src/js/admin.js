@@ -617,8 +617,8 @@ function categoryLabel(slug) {
       `<option value="${c.value}"${c.value === selectedValue ? ' selected' : ''}>${T.esc(c.label)}</option>`).join('');
   }
 
-  /* Optional collection (categories table) — the storefront's curated cards
-     filter by category_id, so the select stays empty when no categories exist. */
+  /* Optional collection (categories table) — the shop's collection filter uses
+     category_id, so the select stays empty when no categories exist. */
   function fillCollectionOptions(sel, selectedId) {
     const chosen = selectedId == null || selectedId === '' ? '' : String(selectedId);
     sel.innerHTML = '<option value="">— No collection —</option>'
