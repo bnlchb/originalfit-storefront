@@ -323,15 +323,9 @@ window.TOF = window.TOF || {};
 
   /* ------------------------------------------------------------- loading -- */
   async function fetchAdminCategories() {
-    /* 0014 adds sort_order. Fall back to created_at until that migration is
-       applied so the console still lists every existing category. */
-    let res = await T.sb.from('categories').select('*')
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true });
-    if (res.error && /sort_order/i.test(res.error.message || '')) {
-      res = await T.sb.from('categories').select('*').order('created_at', { ascending: true });
-    }
-    return res;
+    /* sort_order only exists after migration 0014. Read the rows first and
+       sort them client-side, so a pre-migration database never errors. */
+    return T.sb.from('categories').select('*').order('created_at', { ascending: true });
   }
 
   let loadAllSeq = 0;

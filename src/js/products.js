@@ -107,15 +107,9 @@ window.TOF = window.TOF || {};
   }
 
   async function fetchCategories() {
-    /* 0014 adds sort_order. Until that migration is applied the first query
-       fails; fall back to the legacy ordering instead of emptying the site. */
-    let res = await T.sb.from('categories').select('*')
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true });
-    if (res.error && /sort_order/i.test(res.error.message || '')) {
-      res = await T.sb.from('categories').select('*').order('created_at', { ascending: true });
-    }
-    return res;
+    /* sort_order only exists after migration 0014. Read the rows first and
+       sort them client-side, so a pre-migration database never errors. */
+    return T.sb.from('categories').select('*').order('created_at', { ascending: true });
   }
 
   async function refreshFromBackend() {
