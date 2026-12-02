@@ -88,6 +88,12 @@ update public.products p
  where p.category_id is null
    and regexp_replace(lower(trim(p.category)), '[^a-z0-9]+', '-', 'g') = c.slug;
 
+-- 4. Categories now define the allowed set ----------------------------------
+-- Drop the legacy check FIRST: the mirror update below may write slugs that
+-- did not exist when the check was created (Streetwear, Hoodies, SSS ...).
+alter table public.products
+  drop constraint if exists products_category_check;
+
 -- The FK is authoritative when both fields exist: mirror its slug into the
 -- legacy text column so older consumers keep working.
 update public.products p
@@ -95,10 +101,6 @@ update public.products p
   from public.categories c
  where p.category_id = c.id
    and p.category is distinct from c.slug;
-
--- 4. Categories now define the allowed set ----------------------------------
-alter table public.products
-  drop constraint if exists products_category_check;
 
 -- 5. Keep both columns consistent on every write -----------------------------
 -- Product insert/update: the selected category row wins.
