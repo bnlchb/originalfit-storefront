@@ -1035,20 +1035,6 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   color: var(--white);
 }
 .cd-ship b { font-weight: 700; }
-.cd-ship .bar {
-  margin-top: .5rem;
-  height: 3px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, .2);
-  overflow: hidden;
-}
-.cd-ship .bar i {
-  display: block;
-  height: 100%;
-  background: var(--white);
-  border-radius: 3px;
-  transition: width .6s var(--ease);
-}
 
 .cd-items {
   flex: 1;

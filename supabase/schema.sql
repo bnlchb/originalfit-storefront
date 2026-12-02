@@ -437,7 +437,7 @@ $$;
 -- Every order is written by the security-definer function public.create_order().
 -- The browser never sends prices, totals, status or ownership: the function
 -- re-reads prices from public.products, resolves the customer with auth.uid(),
--- sanitizes the shipping address and computes shipping + total. RLS stays
+-- sanitizes the shipping address and computes the total with free shipping. RLS stays
 -- ENABLED on orders/order_items for all roles — there are deliberately NO
 -- client INSERT policies after this section.
 -- ============================================================================
@@ -571,10 +571,10 @@ begin
   end if;
 
   -- compute + write ------------------------------------------------------------
-  -- Shipping must stay in sync with src/js/cart.js: FREE_SHIPPING_AT = 500,
-  -- STANDARD_SHIPPING = 30 (DH). Computed server-side only.
-  v_shipping := case when v_subtotal >= 500 then 0 else 30 end;
-  v_total := v_subtotal + v_shipping;
+  -- Free shipping on every order (0015): the client and the server both total
+  -- at the subtotal, with no threshold or flat fee.
+  v_shipping := 0;
+  v_total := v_subtotal;
 
   begin
     insert into public.orders (user_id, total_amount, shipping_address, client_ref)
@@ -601,7 +601,7 @@ end;
 $$;
 
 comment on function public.create_order(jsonb, jsonb, uuid) is
-  'Secure order creation (sizes edition, 0009): auth.uid() resolved server-side, prices re-read from public.products, per-item size validated against the canonical set, stock enforced and decremented per size (products.stock fallback for legacy rows), address sanitized, totals computed here. Size-stock decrement and order write share one transaction.';
+  'Secure order creation (sizes edition, 0009): auth.uid() resolved server-side, prices re-read from public.products, per-item size validated against the canonical set, stock enforced and decremented per size (products.stock fallback for legacy rows), address sanitized, free shipping applied and totals computed here. Size-stock decrement and order write share one transaction.';
 
 -- order writes are ONLY possible through create_order(); no anon/authenticated
 -- table-level INSERT survives (these guards also converge partially-migrated DBs)

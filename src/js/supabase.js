@@ -205,7 +205,7 @@ window.TOF = window.TOF || {};
     /** Create an order through the secure DB function `create_order` (migration
         0004). The browser never supplies prices, totals or ownership: the
         function re-reads prices from `products`, resolves the customer with
-        auth.uid() and computes shipping + total server-side. `clientRef` is a
+        auth.uid() and computes the total with free shipping server-side. `clientRef` is a
         UUID minted per submit — the same value retried returns the same order
         (DB-level duplicate protection). */
     async createOrder({ address, items, clientRef }) {

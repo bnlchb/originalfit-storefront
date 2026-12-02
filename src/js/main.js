@@ -231,8 +231,6 @@ window.TOF = window.TOF || {};
     const listEl = qs('#cart-items');
     if (!listEl) return;
     const items = T.cart.read();
-    const sub = T.cart.subtotal();
-    const freeAt = T.cart.freeShippingAt();
 
     listEl.innerHTML = items.length
       ? items.map(drawerItemHTML).join('')
@@ -243,18 +241,7 @@ window.TOF = window.TOF || {};
         </div>`;
 
     const note = qs('#cart-ship-note');
-    if (note) {
-      if (!items.length) {
-        note.innerHTML = '<b>Free shipping on orders over 500 DH</b>';
-      } else if (sub >= freeAt) {
-        note.innerHTML = '<b>✓ Free shipping unlocked</b>';
-      } else {
-        const left = freeAt - sub;
-        const pct = Math.min(100, Math.round((sub / freeAt) * 100));
-        note.innerHTML = `You are <b>${T.money(left)}</b> away from <b>free shipping</b>
-          <span class="bar"><i style="width:${pct}%"></i></span>`;
-      }
-    }
+    if (note) note.innerHTML = '<b>✓ Free shipping on all orders</b>';
 
     const countEl = qs('#drawer-count');
     if (countEl) countEl.textContent = `(${items.reduce((s, i) => s + i.qty, 0)})`;

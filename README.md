@@ -109,7 +109,7 @@ the-original-fit/
 | Home | Announcement bar, transparent→solid sticky nav, 3-slide hero with EST. 2026 rail & scroll cue, New Arrivals (live), 50% OFF promo banner, Our Collections |
 | Shop | Category chips, On-Sale filter, sorting (best sellers / newest / price / name), keyword search, result count, skeletons, empty state |
 | Product | Zoom-on-hover media, size selector, quantity stepper, wishlist heart, stock state, related products, accordions |
-| Cart | Sliding drawer + full page, size chips per line, qty · −/+, remove, free-shipping progress over 500 DH, persisted between sessions (localStorage) |
+| Cart | Sliding drawer + full page, size chips per line, qty · −/+, remove, free shipping on every order, persisted between sessions (localStorage) |
 | Checkout | Guest order in one click → address form → `create_order()` security-definer RPC writes order + order_items with prices re-verified from `products` (client never sends totals); guest orders are stored without an account link and managed in the admin console |
 | Accounts | Supabase email/password auth, auto-created `profiles` row (trigger), profile editing, order history, wishlist |
 | Wishlist | Heart on cards & PDP, persists locally, syncs/merges with `wishlists` when signed in |
@@ -177,7 +177,10 @@ messages, newsletter subscribers) — no dashboard digging required.
    once. It adds the T-Shirts / Chapeaux / Sacoches categories (without duplicating rows that
    already exist), links existing products to them, and makes `categories` the single source of
    truth for product families. RLS is left unchanged.
-5. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
+5. **Free shipping**: run [`supabase/migrations/0015_free_shipping.sql`](supabase/migrations/0015_free_shipping.sql)
+   once. It recreates `create_order()` with `v_shipping = 0`, so every new checkout total equals
+   the subtotal — no 500 DH threshold and no 30 DH fee. Existing orders keep their historical totals.
+6. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
    and use that email + password. The console opens only for accounts whose
    `profiles.is_admin` is true. Admins are sent to the console after login; everyone
    else lands on their account dashboard, and the public footer has no Admin link.

@@ -8,8 +8,7 @@ window.TOF = window.TOF || {};
 
 (function cartModule(T) {
   const KEY = 'tof_cart_v1';
-  const FREE_SHIPPING_AT = 500;   // DH — free shipping threshold
-  const STANDARD_SHIPPING = 30;   // DH — flat shipping below the threshold
+  const SHIPPING = 0;             // DH — shipping is free on every order
 
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY)) || []; }
@@ -116,9 +115,8 @@ window.TOF = window.TOF || {};
   const read = () => items.slice();
   const count = () => items.reduce((s, i) => s + i.qty, 0);
   const subtotal = () => items.reduce((s, i) => s + i.price * i.qty, 0);
-  const shipping = (sub = subtotal()) => (sub > 0 && sub < FREE_SHIPPING_AT ? STANDARD_SHIPPING : 0);
-  const total = (sub = subtotal()) => sub; // order total == items total (shipping note shown separately)
-  const freeShippingAt = () => FREE_SHIPPING_AT;
+  const shipping = () => SHIPPING;
+  const total = (sub = subtotal()) => sub + shipping(); // free shipping → total equals subtotal
 
   /* ------------------------------------------------------------ cart PAGE -- */
   async function initCartPage() {
@@ -140,7 +138,7 @@ window.TOF = window.TOF || {};
     if (!listEl) return;
 
     const sub = subtotal();
-    ship = shipping(sub);
+    const ship = shipping(sub);
 
     listEl.innerHTML = items.map(itemHTML).join('');
     if (emptyEl) emptyEl.hidden = items.length > 0;
@@ -149,19 +147,15 @@ window.TOF = window.TOF || {};
     const fmt = (n) => T.money(n);
     document.getElementById('sum-subtotal').textContent = fmt(sub);
     const shipRowPhone = document.getElementById('sum-shipping');
-    if (shipRowPhone) shipRowPhone.textContent = ship === 0 ? 'Free' : fmt(ship);
+    if (shipRowPhone) shipRowPhone.textContent = 'Free';
     document.getElementById('sum-total').textContent = fmt(sub + ship);
     const checkoutBtn = document.getElementById('checkout-btn');
     if (checkoutBtn) {
       checkoutBtn.disabled = items.length === 0;
-      checkoutBtn.textContent = sub > 0 && sub < FREE_SHIPPING_AT
-        ? 'Checkout'
-        : 'Checkout';
+      checkoutBtn.textContent = 'Checkout';
     }
     document.getElementById('free-note').textContent =
-      items.length === 0 ? '' :
-      sub >= FREE_SHIPPING_AT ? 'Free shipping unlocked.' :
-      `Add ${fmt(FREE_SHIPPING_AT - sub)} more for free shipping.`;
+      items.length ? 'Free shipping on all orders.' : '';
   }
 
   function itemHTML(it) {
@@ -198,8 +192,6 @@ window.TOF = window.TOF || {};
   }
 
   /* size chips live in both drawer + page (SIZES declared above) */
-  let ship = 0;
-
   function cartItemDelegation(container, { withSize = true } = {}) {
     container.addEventListener('click', (e) => {
       const key = e.target.closest('[data-key]')?.dataset.key;
@@ -351,8 +343,7 @@ window.TOF = window.TOF || {};
   pruneAgainstCatalog();
 
   T.cart = {
-    add, setQty, setSize, remove, clear, read, count, subtotal, shipping, total, freeShippingAt,
-    initCartPage, itemHTML, SIZES,
-    SHIPPING: STANDARD_SHIPPING,
+    add, setQty, setSize, remove, clear, read, count, subtotal, shipping, total,
+    initCartPage, itemHTML, SIZES, SHIPPING,
   };
 })(window.TOF);
