@@ -39,18 +39,39 @@ window.TOF = window.TOF || {};
   };
   const MAX_PHOTOS = 10;
 
-/* Canonical category tags used in the product create/edit forms.
-   Mirrors products.js CATEGORY_LABELS and the DB CHECK constraint. */
-const CATEGORY_TAGS = [
-  { value: 't-shirts', label: 'T-Shirts' },
-  { value: 'chapeaux', label: 'Chapeaux' },
-  { value: 'sacoches', label: 'Sacoches' },
-];
+  /* Category helpers — every family comes from the live `categories` table.
+     There is no hardcoded product taxonomy in the admin console. */
+  function categoryLabel(slug) {
+    const s = String(slug || '').toLowerCase().trim();
+    if (!s) return '';
+    return s.split(/[-_\s]+/).filter(Boolean)
+      .map((ch) => ch.charAt(0).toUpperCase() + ch.slice(1)).join(' ');
+  }
 
-function categoryLabel(slug) {
-  const found = CATEGORY_TAGS.find((c) => c.value === String(slug || '').toLowerCase());
-  return found ? found.label : String(slug || '').replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
-}
+  function categoryById(id) {
+    return S.categories.find((c) => Number(c.id) === Number(id)) || null;
+  }
+
+  function categoryBySlug(slug) {
+    const s = String(slug || '').toLowerCase().trim();
+    return S.categories.find((c) => String(c.slug || '').toLowerCase() === s) || null;
+  }
+
+  /* Resolve a product's category row: the FK wins, the legacy slug is only a
+     fallback for rows that predate the unified model. */
+  function categoryForProduct(p) {
+    if (!p) return null;
+    if (p.category_id != null) {
+      const linked = categoryById(p.category_id);
+      if (linked) return linked;
+    }
+    return categoryBySlug(p.category);
+  }
+
+  function productCategoryId(p) {
+    const c = categoryForProduct(p);
+    return c ? Number(c.id) : null;
+  }
 
   /* ------------------------------------------------------------ helpers -- */
   function fmtDT(iso) {
@@ -301,6 +322,18 @@ function categoryLabel(slug) {
   }
 
   /* ------------------------------------------------------------- loading -- */
+  async function fetchAdminCategories() {
+    /* 0014 adds sort_order. Fall back to created_at until that migration is
+       applied so the console still lists every existing category. */
+    let res = await T.sb.from('categories').select('*')
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (res.error && /sort_order/i.test(res.error.message || '')) {
+      res = await T.sb.from('categories').select('*').order('created_at', { ascending: true });
+    }
+    return res;
+  }
+
   let loadAllSeq = 0;
   async function loadAll() {
     const seq = ++loadAllSeq;
@@ -308,7 +341,7 @@ function categoryLabel(slug) {
 
     const [prod, cats, orders, items, profiles, names, msgs, subs, sizesRes, heroRes] = await Promise.all([
       T.sb.from('products').select('*').order('created_at', { ascending: false }),
-      T.sb.from('categories').select('*').order('created_at', { ascending: true }),
+      fetchAdminCategories(),
       T.sb.from('orders').select('*').order('created_at', { ascending: false }).limit(300),
       T.sb.from('order_items').select('*').limit(1000),
       T.sb.from('profiles').select('id, full_name, email').limit(1000),
@@ -323,7 +356,10 @@ function categoryLabel(slug) {
     if (seq !== loadAllSeq) return; // superseded
 
     S.products = rows(prod);
-    S.categories = rows(cats);
+    S.categories = rows(cats).sort((a, b) =>
+      ((Number(a.sort_order) || 100) - (Number(b.sort_order) || 100)) ||
+      String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+      (Number(a.id) - Number(b.id)));
     S.messages = rows(msgs);
     S.subs = rows(subs);
     S.sizeRows = sizesRes.error ? [] : (sizesRes.data || []);
@@ -558,11 +594,14 @@ function categoryLabel(slug) {
   function openProductForm(id) {
     const form = document.getElementById('prod-form');
     const p = id ? S.products.find((x) => x.id === id) : null;
+    if (!S.categories.length) {
+      T.toast('Create a category first — every product belongs to one.');
+      return;
+    }
     document.getElementById('prod-form-title').textContent = p ? 'Edit product' : 'Add product';
     document.getElementById('prod-id').value = p ? p.id : '';
     document.getElementById('prod-name').value = p ? p.name : '';
-    fillCategoryOptions(document.getElementById('prod-cat'), p ? (p.category || 't-shirts') : 't-shirts');
-    fillCollectionOptions(document.getElementById('prod-collection'), p ? p.category_id : '');
+    fillCategoryOptions(document.getElementById('prod-cat'), p);
     document.getElementById('prod-price').value = p ? num(p.price) : '';
     document.getElementById('prod-orig').value = p && p.original_price ? num(p.original_price) : '';
     // per-size stock (0009): size rows when configured; a legacy product gets
@@ -612,18 +651,11 @@ function categoryLabel(slug) {
     one.closest('.sz-cell').classList.toggle('is-off', !oneHas && ladderHas);
   }
 
-  function fillCategoryOptions(sel, selectedValue) {
-    sel.innerHTML = CATEGORY_TAGS.map((c) =>
-      `<option value="${c.value}"${c.value === selectedValue ? ' selected' : ''}>${T.esc(c.label)}</option>`).join('');
-  }
-
-  /* Optional collection (categories table) — the shop's collection filter uses
-     category_id, so the select stays empty when no categories exist. */
-  function fillCollectionOptions(sel, selectedId) {
-    const chosen = selectedId == null || selectedId === '' ? '' : String(selectedId);
-    sel.innerHTML = '<option value="">— No collection —</option>'
-      + S.categories.map((c) =>
-        `<option value="${c.id}"${String(c.id) === chosen ? ' selected' : ''}>${T.esc(c.name)}</option>`).join('');
+  function fillCategoryOptions(sel, product) {
+    const linked = categoryForProduct(product);
+    const chosen = linked ? String(linked.id) : (S.categories[0] ? String(S.categories[0].id) : '');
+    sel.innerHTML = S.categories.map((c) =>
+      `<option value="${c.id}"${String(c.id) === chosen ? ' selected' : ''}>${T.esc(c.name)}</option>`).join('');
   }
 
   /* wrapper: hard re-entry lock — stacked submit listeners, a double click or
@@ -643,7 +675,8 @@ function categoryLabel(slug) {
   async function saveProductRun() {
     const saveBtn = document.getElementById('prod-save');
     const name = document.getElementById('prod-name').value.trim();
-    const category = document.getElementById('prod-cat').value;
+    const categoryId = Number(document.getElementById('prod-cat').value);
+    const category = categoryById(categoryId);
     const price = num(document.getElementById('prod-price').value, NaN);
     if (!name || !category || !Number.isFinite(price)) {
       T.toast('Name, category and a valid price are required.');
@@ -686,7 +719,6 @@ function categoryLabel(slug) {
       const totalStock = sizeRows.reduce((s, r) => s + r.stock, 0);
 
       const originalRaw = document.getElementById('prod-orig').value;
-      const collectionRaw = document.getElementById('prod-collection').value;
       const payload = {
         name,
         description: document.getElementById('prod-desc').value.trim(),
@@ -694,8 +726,8 @@ function categoryLabel(slug) {
         original_price: originalRaw === '' ? null : Math.round(num(originalRaw) * 100) / 100,
         image_url: images[0] || '',
         images,
-        category,
-        category_id: collectionRaw ? Number(collectionRaw) : null,
+        category: category.slug,
+        category_id: category.id,
         stock: totalStock,
         is_new: document.getElementById('prod-newflag').checked,
         is_best_seller: document.getElementById('prod-best').checked,
@@ -747,12 +779,29 @@ function categoryLabel(slug) {
     saveBtn.textContent = 'Save product';
   }
 
+  function paintProductCategoryFilter() {
+    const sel = document.getElementById('prod-cat-filter');
+    if (!sel) return;
+    const current = String(S.prodCatFilter || '');
+    sel.innerHTML = '<option value="">All categories</option>'
+      + S.categories.map((c) =>
+        `<option value="${c.id}">${T.esc(c.name)}</option>`).join('');
+    if (current && S.categories.some((c) => String(c.id) === current)) {
+      sel.value = current;
+    } else {
+      sel.value = '';
+      S.prodCatFilter = '';
+    }
+  }
+
   function paintProducts() {
+    paintProductCategoryFilter();
     const tb = document.getElementById('prod-rows');
+    const wantedCat = S.prodCatFilter ? Number(S.prodCatFilter) : null;
     const list = S.products.filter((p) =>
       (!S.prodFilter || (p.name || '').toLowerCase().includes(S.prodFilter)
         || (p.description || '').toLowerCase().includes(S.prodFilter))
-      && (!S.prodCatFilter || p.category === S.prodCatFilter));
+      && (!wantedCat || productCategoryId(p) === wantedCat));
 
     if (!list.length) {
       tb.innerHTML = '<tr><td colspan="7"><p class="admin-note-inline">'
@@ -762,9 +811,9 @@ function categoryLabel(slug) {
     }
 
     tb.innerHTML = list.map((p) => {
-      const col = p.category_id
-        ? S.categories.find((c) => Number(c.id) === Number(p.category_id))
-        : null;
+      const cat = categoryForProduct(p);
+      const catSlug = (cat && cat.slug) || p.category || '';
+      const catName = (cat && cat.name) || categoryLabel(p.category);
       return `
       <tr>
         <td>${img(p.image_url)
@@ -774,7 +823,7 @@ function categoryLabel(slug) {
           <div class="cell-strong">${T.esc(p.name)}</div>
           <div class="cell-muted">${p.is_new ? 'NEW ' : ''}${p.is_best_seller ? 'BEST ' : ''}${T.esc(String(p.description || '')).slice(0, 64)}</div>
         </td>
-        <td><span class="cat-badge cat-${String(p.category || 't-shirts').replace(/[^a-z0-9]/g, '-')}">${T.esc(categoryLabel(p.category))}</span>${col ? `<div class="cell-muted">${T.esc(col.name)}</div>` : ''}</td>
+        <td><span class="cat-badge cat-${String(catSlug || 'uncategorized').replace(/[^a-z0-9]/g, '-')}">${T.esc(catName || 'Uncategorized')}</span></td>
         <td>${T.money(num(p.price))}${p.original_price ? `<br><s>${T.money(num(p.original_price))}</s>` : ''}</td>
         <td>${p.stock}</td>
         <td><span class="status-pill ${p.is_active ? 'paid' : 'cancelled'}">${p.is_active ? 'live' : 'hidden'}</span></td>
@@ -877,7 +926,13 @@ function categoryLabel(slug) {
       if (del) {
         const id = Number(del.dataset.del);
         const c = S.categories.find((x) => x.id === id);
-        if (!c || !confirm(`Delete category “${c.name}”?`)) return;
+        if (!c) return;
+        const count = S.products.filter((p) => productCategoryId(p) === id).length;
+        if (count) {
+          T.toast(`“${c.name}” still has ${count} product${count === 1 ? '' : 's'} — move ${count === 1 ? 'it' : 'them'} to another category first.`);
+          return;
+        }
+        if (!confirm(`Delete category “${c.name}” permanently?`)) return;
         del.disabled = true;
         const res = await T.sb.from('categories').delete().eq('id', id);
         del.disabled = false;
@@ -1000,7 +1055,7 @@ function categoryLabel(slug) {
       return;
     }
     grid.innerHTML = S.categories.map((c) => {
-      const count = S.products.filter((p) => p.category_id === c.id).length;
+      const count = S.products.filter((p) => productCategoryId(p) === Number(c.id)).length;
       return `
       <div class="panel-card cat-card">
         ${img(c.image_url) ? `<img class="cat-img" src="${img(c.image_url)}" alt="${T.esc(c.name)}">` : ''}

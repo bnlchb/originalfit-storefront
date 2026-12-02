@@ -35,6 +35,8 @@ database that has data).
 | 0010 | `0010_hero_slides.sql` | Homepage hero carousel: `hero-images` storage bucket + `hero_slides` table (public read of active slides, admin write) |
 | 0011 | `0011_one_size.sql` | "One Size" products: widens the size checks and recreates `create_order()` so a single One Size variant is accepted and stocked like any other size |
 | 0012 | `0012_rbac_lockdown.sql` | RBAC lockdown: browser writes to `profiles` limited to `full_name`/`phone`/`email`, self-insert policy dropped, guard trigger blocks any API-role change to `is_admin` (role stays SQL-editor-only) |
+| 0013 | `0013_product_category_column.sql` | Adds `products.category` (legacy slug, NOT NULL default `t-shirts`), indexes it, and initially restricts it to `t-shirts`/`chapeaux`/`sacoches` |
+| 0014 | `0014_unified_categories.sql` | Makes `categories` the single source of truth: adds `sort_order`, seeds the three shop families without duplicates, backfills `products.category_id`, removes the fixed three-value check, and keeps `products.category` synced on product saves and category renames (RLS unchanged) |
 
 ## Changing the schema later
 

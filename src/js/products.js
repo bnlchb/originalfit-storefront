@@ -40,22 +40,14 @@ window.TOF = window.TOF || {};
 
   const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
-  /* Canonical collection slugs → display labels. Single source of truth for
-     the three product categories (t-shirts, chapeaux, sacoches). Slugs are
-     always stored lowercase in the DB `category` column. */
-  const CATEGORY_LABELS = {
-    't-shirts': 'T-Shirts',
-    'chapeaux': 'Chapeaux',
-    'sacoches': 'Sacoches',
-  };
-
-  /** Turn a category slug into a human display label. Unknown slugs are
-      title-cased gracefully so the UI never shows a raw slug. */
+  /* Fallback label for legacy rows without a joined category row. Display
+     names always come from the categories table when one is linked; this only
+     title-cases a raw slug so the UI never shows hyphenated machine text. */
   function categoryLabel(slug) {
     const s = String(slug || '').toLowerCase().trim();
-    if (CATEGORY_LABELS[s]) return CATEGORY_LABELS[s];
-    if (!s) return 'T-Shirts';
-    return s.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    if (!s) return '';
+    return s.split(/[-_\s]+/).filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   }
 
   /** Collapse raw product_sizes rows into [{size, stock}] ordered XS→XXL.
@@ -87,10 +79,11 @@ window.TOF = window.TOF || {};
       imageUrl: row.image_url,
       images: Array.isArray(row.images) ? row.images.filter((u) => typeof u === 'string' && u) : [],
       categoryId: row.category_id,
-      /* The `category` column (migration 0013) is the source of truth; the
-         categories-table join is kept as a fallback for legacy rows. */
-      categorySlug: (row.category || '').toLowerCase() || catSlug || '',
-      categoryName: categoryLabel(row.category) || catName || '',
+      /* Categories are the source of truth (0014). The joined row wins so a
+         rename immediately updates the label and slug everywhere; the legacy
+         text column is only a fallback for unlinked rows. */
+      categorySlug: String(catSlug || row.category || '').toLowerCase(),
+      categoryName: catName || categoryLabel(row.category),
       stock: Number(row.stock) || 0,
       sizes: normalizeSizes(sizeRows),
       isNew: !!row.is_new,
@@ -113,6 +106,18 @@ window.TOF = window.TOF || {};
     document.documentElement.classList.add('js-loaded');
   }
 
+  async function fetchCategories() {
+    /* 0014 adds sort_order. Until that migration is applied the first query
+       fails; fall back to the legacy ordering instead of emptying the site. */
+    let res = await T.sb.from('categories').select('*')
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (res.error && /sort_order/i.test(res.error.message || '')) {
+      res = await T.sb.from('categories').select('*').order('created_at', { ascending: true });
+    }
+    return res;
+  }
+
   async function refreshFromBackend() {
     await T.whenReady();
 
@@ -131,7 +136,7 @@ window.TOF = window.TOF || {};
         try {
           [p, c, sz] = await Promise.all([
             T.sb.from('products').select('*').eq('is_active', true).order('created_at', { ascending: false }),
-            T.sb.from('categories').select('*').order('id'),
+            fetchCategories(),
             /* optional 0009 table — a failed read simply leaves every product in
                legacy mode, where all sizes follow the product-level stock */
             T.sb.from('product_sizes').select('*'),
@@ -161,7 +166,11 @@ window.TOF = window.TOF || {};
         cats = (c.data || []).map((c) => ({
           id: Number(c.id), slug: c.slug, name: c.name,
           imageUrl: c.image_url || '', description: c.description || '',
-        }));
+          sortOrder: Number(c.sort_order) || 100, createdAt: c.created_at || '',
+        })).sort((a, b) =>
+          (a.sortOrder - b.sortOrder) ||
+          String(a.createdAt).localeCompare(String(b.createdAt)) ||
+          (a.id - b.id));
         break; // success — keep these rows
       }
     }
@@ -196,7 +205,6 @@ window.TOF = window.TOF || {};
     await loadOnce();
     let out = state.products.slice();
     if (opts.category) out = out.filter((p) => p.categorySlug === opts.category);
-    if (opts.collectionId) out = out.filter((p) => Number(p.categoryId) === Number(opts.collectionId));
     if (opts.sale) out = out.filter((p) => p.originalPrice);
     if (opts.q) {
       const q = String(opts.q).toLowerCase();

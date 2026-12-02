@@ -791,7 +791,9 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 
 .collection-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Any number of admin categories flows into a balanced grid instead of
+     stretching a sparse row. Three cards still read as three columns. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 24px;
 }
 .collection-card {
@@ -802,6 +804,13 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   aspect-ratio: 3 / 4;
   isolation: isolate;
   background: #000;
+}
+/* A category without a photo keeps a deliberate dark cover instead of a
+   broken-image icon or a mismatched stock image. */
+.collection-card.is-plain {
+  background:
+    radial-gradient(circle at 80% 16%, rgba(255,255,255,.16), transparent 46%),
+    linear-gradient(160deg, #262626 0%, #111 58%, #050505 100%);
 }
 .collection-card .cc-media {
   position: absolute;
@@ -864,9 +873,13 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 /* collections responsive */
 @media (max-width: 940px) {
   .collection-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  /* With exactly three cards the last one keeps the old full-width treatment;
+     larger admin-managed grids flow naturally. */
+  .collection-cards .collection-card:nth-child(3):last-child { grid-column: span 2; }
 }
 @media (max-width: 640px) {
   .collection-cards { grid-template-columns: 1fr; gap: 20px; }
+  .collection-cards .collection-card:nth-child(3):last-child { grid-column: auto; }
 }
 
 /* ----------------------------------------------------------------- footer -- */

@@ -11,23 +11,38 @@ window.TOF = window.TOF || {};
   const qs  = (sel, root = document) => root.querySelector(sel);
   const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  /* Canonical collection slugs → display labels (mirrors products.js CATEGORY_LABELS).
-     Used for shop filter chips and collection cards — single source of truth. */
-  const SHOP_CATEGORIES = [
-    { slug: 't-shirts', label: 'T-Shirts' },
-    { slug: 'chapeaux', label: 'Chapeaux' },
-    { slug: 'sacoches', label: 'Sacoches' },
-  ];
+  /* Category cards come from the live categories table (0014). Every card
+     links to the shop filtered by its slug; a category without a photo keeps
+     a deliberate dark cover instead of a broken image. */
+  function collectionCards(cats) {
+    return (cats || []).filter((c) => c && c.slug && c.name).map((c, i) => {
+      const photo = c.imageUrl || '';
+      return `
+        <a class="collection-card reveal${photo ? '' : ' is-plain'}" href="${SHOP_URL('category=' + encodeURIComponent(c.slug))}" style="--d:${Math.min(i * 90, 360)}ms" aria-label="Discover ${T.esc(c.name)}">
+          ${photo ? `<div class="cc-media">
+            <img src="${T.esc(photo)}" alt="${T.esc(c.name)} collection" loading="lazy" decoding="async">
+          </div>` : ''}
+          <div class="cc-overlay" aria-hidden="true"></div>
+          <div class="cc-body">
+            <h3 class="cc-name">${T.esc(c.name)}</h3>
+            <span class="cc-link">Discover <span class="arrow">→</span></span>
+          </div>
+        </a>`;
+    }).join('');
+  }
 
-  /* Editorial placeholder photography for the three collection cards.
-     High-resolution Unsplash URLs — swap these in the admin console later. */
-  function collectionPhoto(slug) {
-    const bySlug = {
-      't-shirts':   'https://images.unsplash.com/photo-1503341514206-65b3e05810c8?q=80&w=1200&auto=format&fit=crop',
-      'chapeaux':   'https://images.unsplash.com/photo-1591057222794-02b620277fe8?q=80&w=1200&auto=format&fit=crop',
-      'sacoches':   'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?q=80&w=1200&auto=format&fit=crop',
-    };
-    return bySlug[slug] || bySlug['t-shirts'];
+  function paintCollectionGrid(grid, cats) {
+    if (!grid) return;
+    const html = collectionCards(cats);
+    const section = grid.closest('section');
+    if (!html) {
+      grid.innerHTML = '';
+      if (section) section.hidden = true;
+      return;
+    }
+    if (section) section.hidden = false;
+    grid.innerHTML = html;
+    T.ui.observeReveals(grid);
   }
 
   T.ui = {
@@ -519,27 +534,12 @@ window.TOF = window.TOF || {};
       await T.products.renderCards(grid, items);
     }
 
-    /* Our Collections — three editorial cards (T-Shirts, Chapeaux, Sacoches).
-       Each links to the shop filtered by its category slug. Editorial photos
-       are Unsplash placeholders the merchant can swap in the admin console. */
+    /* Our Collections — live categories from Supabase. Admin create/edit/
+       delete flows straight into these cards. */
     const colGrid = qs('#home-collections');
     if (colGrid) {
-      const cards = SHOP_CATEGORIES.map((c, i) => {
-        const photo = collectionPhoto(c.slug);
-        return `
-          <a class="collection-card reveal" href="${SHOP_URL('category=' + c.slug)}" style="--d:${Math.min(i * 90, 360)}ms" aria-label="Discover ${T.esc(c.label)}">
-            <div class="cc-media">
-              <img src="${photo}" alt="${T.esc(c.label)} collection" loading="lazy" decoding="async">
-            </div>
-            <div class="cc-overlay" aria-hidden="true"></div>
-            <div class="cc-body">
-              <h3 class="cc-name">${T.esc(c.label)}</h3>
-              <span class="cc-link">Discover <span class="arrow">→</span></span>
-            </div>
-          </a>`;
-      }).join('');
-      colGrid.innerHTML = cards;
-      T.ui.observeReveals(colGrid);
+      const cats = await T.products.categories().catch(() => []);
+      paintCollectionGrid(colGrid, cats);
     }
   }
 
@@ -550,15 +550,15 @@ window.TOF = window.TOF || {};
 
     const params = new URLSearchParams(location.search);
     const state = {
-      category: params.get('category') || '',
-      collection: params.get('collection') || '',
+      /* ?collection= was the old curated-card link; map it onto the same
+         category filter so existing links keep working. */
+      category: (params.get('category') || params.get('collection') || '').toLowerCase(),
       sale: params.get('filter') === 'sale',
       q: params.get('q') || '',
       sort: params.get('sort') || 'best',
     };
 
     const chipsWrap = qs('#chips');
-    const colSel = qs('#shop-collection');
     const sortSel = qs('#sort');
     const qInput = qs('#shop-q');
     const countEl = qs('#result-count');
@@ -567,10 +567,19 @@ window.TOF = window.TOF || {};
     if (qInput) qInput.value = state.q;
     if (sortSel) sortSel.value = state.sort;
 
+    let cats = [];
+    let catsLoaded = false;
+    async function ensureCategories() {
+      if (!catsLoaded) {
+        cats = await T.products.categories().catch(() => []);
+        catsLoaded = true;
+      }
+      return cats;
+    }
+
     function pushURL() {
       const usp = new URLSearchParams();
       state.category && usp.set('category', state.category);
-      state.collection && usp.set('collection', state.collection);
       state.sale && usp.set('filter', 'sale');
       state.q.trim() && usp.set('q', state.q.trim());
       state.sort !== 'best' && usp.set('sort', state.sort);
@@ -583,25 +592,33 @@ window.TOF = window.TOF || {};
       qsa('.fchip', chipsWrap).forEach((c) => {
         const on = c.dataset.sale ? state.sale
           : c.dataset.cat ? state.category === c.dataset.cat
-          : !state.category && !state.sale && !state.collection;
+          : !state.category && !state.sale;
         c.classList.toggle('is-on', !!on);
       });
     }
 
+    async function paintChips() {
+      if (!chipsWrap) return;
+      const list = await ensureCategories();
+      const chips = [`<button class="fchip" data-cat="">All</button>`]
+        .concat(list.map((c) => `<button class="fchip" data-cat="${T.esc(c.slug)}">${T.esc(c.name)}</button>`))
+        .concat([`<button class="fchip" data-sale="1">On Sale</button>`]);
+      chipsWrap.innerHTML = chips.join('');
+      syncChips();
+    }
+
     async function refresh() {
       T.products.skeletonCards(grid, 8);
-      /* resolve the collection slug against the live categories table */
-      const cats = await T.products.categories().catch(() => []);
-      const collection = state.collection ? cats.find((c) => c.slug === state.collection) : null;
-      if (state.collection && !collection) {
-        state.collection = '';
-        if (colSel) colSel.value = '';
+      const list = await ensureCategories();
+      const selected = state.category ? list.find((c) => c.slug === state.category) : null;
+      /* A deleted/renamed category must not leave a dead filter in the URL. */
+      if (state.category && !selected) {
+        state.category = '';
         pushURL();
         syncChips();
       }
       const items = await T.products.list({
         category: state.category || undefined,
-        collectionId: collection ? collection.id : undefined,
         sale: state.sale || undefined,
         q: state.q.trim() || undefined,
         sort: state.sort,
@@ -614,36 +631,22 @@ window.TOF = window.TOF || {};
       emptyEl.hidden = items.length > 0;
       const title = qs('#shop-title');
       if (title) {
-        const cat = state.category
-          ? (SHOP_CATEGORIES.find((c) => c.slug === state.category) || {}).label || ''
-          : '';
         title.textContent = state.sale ? 'ON SALE'
-          : collection ? collection.name
-          : cat || 'ALL PRODUCTS';
+          : selected ? selected.name
+          : 'ALL PRODUCTS';
       }
     }
 
     if (chipsWrap) {
-      const chips = [
-        `<button class="fchip" data-cat="">All</button>`
-      ].concat(SHOP_CATEGORIES.map((c) =>
-        `<button class="fchip" data-cat="${c.slug}">${T.esc(c.label)}</button>`))
-        .concat([`<button class="fchip" data-sale="1">On Sale</button>`]);
-      chipsWrap.innerHTML = chips.join('');
-      syncChips();
-
       chipsWrap.addEventListener('click', (e) => {
         const chip = e.target.closest('.fchip');
         if (!chip) return;
         if (chip.dataset.sale) {
-          state.sale = true; state.category = ''; state.collection = '';
-          if (colSel) colSel.value = '';
+          state.sale = true; state.category = '';
         } else if (chip.dataset.cat) {
-          state.category = chip.dataset.cat; state.sale = false; state.collection = '';
-          if (colSel) colSel.value = '';
+          state.category = chip.dataset.cat; state.sale = false;
         } else {
-          state.category = ''; state.sale = false; state.collection = '';
-          if (colSel) colSel.value = '';
+          state.category = ''; state.sale = false;
         }
         pushURL(); syncChips(); refresh();
       });
@@ -658,32 +661,15 @@ window.TOF = window.TOF || {};
       });
     }
     qs('#shop-clear')?.addEventListener('click', () => {
-      state.category = ''; state.collection = ''; state.sale = false; state.q = ''; state.sort = 'best';
+      state.category = ''; state.sale = false; state.q = ''; state.sort = 'best';
       if (qInput) qInput.value = '';
       if (sortSel) sortSel.value = 'best';
-      if (colSel) colSel.value = '';
       pushURL(); syncChips(); refresh();
       qs('#shop-grid') && document.dispatchEvent(new Event('tof:filters-cleared'));
     });
 
+    await paintChips();
     await refresh();
-
-    /* collection filter appears only when the admin has categories */
-    if (colSel) {
-      const cats = await T.products.categories().catch(() => []);
-      if (!cats.length) {
-        colSel.hidden = true;
-      } else {
-        colSel.innerHTML = '<option value="">All collections</option>'
-          + cats.map((c) => `<option value="${T.esc(c.slug)}"${c.slug === state.collection ? ' selected' : ''}>${T.esc(c.name)}</option>`).join('');
-        colSel.hidden = false;
-        colSel.addEventListener('change', () => {
-          state.collection = colSel.value;
-          if (state.collection) { state.category = ''; state.sale = false; }
-          pushURL(); syncChips(); refresh();
-        });
-      }
-    }
   }
 
   /* ------------------------------------------------------- product page -- */
@@ -852,15 +838,15 @@ window.TOF = window.TOF || {};
     if (b) { badgeEl.hidden = false; badgeEl.className = 'badge ' + b.cls; badgeEl.textContent = b.label; }
     else { badgeEl.hidden = true; }
 
-    qs('#pdp-cat').textContent = p.categoryName || 'T-Shirts';
+    qs('#pdp-cat').textContent = p.categoryName || 'Collection';
     qs('#pdp-title').textContent = p.name;
     qs('#pdp-desc').innerHTML = T.products.descHTML(
       p.description || 'The THE ORIGINAL FIT staple — premium quality, timeless design.'
     );
     qs('#pdp-bc-current').textContent = p.name;
     const bcCat = qs('#pdp-bc-cat');
-    bcCat.textContent = p.categoryName;
-    bcCat.href = SHOP_URL('category=' + p.categorySlug);
+    bcCat.textContent = p.categoryName || 'Collections';
+    bcCat.href = p.categorySlug ? SHOP_URL('category=' + encodeURIComponent(p.categorySlug)) : SHOP_URL();
 
     qs('#pdp-price-now').textContent = T.money(p.price);
     const was = qs('#pdp-price-was');
@@ -958,25 +944,8 @@ window.TOF = window.TOF || {};
   async function initCollectionsPage() {
     const grid = qs('#collections-grid');
     if (!grid) return;
-    const paint = async () => {
-      const cards = SHOP_CATEGORIES.map((c, i) => {
-        const photo = collectionPhoto(c.slug);
-        return `
-          <a class="collection-card reveal" href="${SHOP_URL('category=' + c.slug)}" style="--d:${Math.min(i * 90, 360)}ms" aria-label="Discover ${T.esc(c.label)}">
-            <div class="cc-media">
-              <img src="${photo}" alt="${T.esc(c.label)} collection" loading="lazy" decoding="async">
-            </div>
-            <div class="cc-overlay" aria-hidden="true"></div>
-            <div class="cc-body">
-              <h3 class="cc-name">${T.esc(c.label)}</h3>
-              <span class="cc-link">Discover <span class="arrow">→</span></span>
-            </div>
-          </a>`;
-      }).join('');
-      grid.innerHTML = cards;
-      T.ui.observeReveals(grid);
-    };
-    await paint();
+    const cats = await T.products.categories().catch(() => []);
+    paintCollectionGrid(grid, cats);
   }
 
   /* --------------------------------------------------- contact/about page -- */

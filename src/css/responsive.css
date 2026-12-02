@@ -45,9 +45,6 @@ html, body { overflow-x: clip; }
 
   .contact-grid { grid-template-columns: 1fr; }
 
-  .collection-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .collection-cards .collection-card:last-child { grid-column: span 2; }
-
   .footer-grid {
     grid-template-columns: 1fr 1fr;
     row-gap: 2.4rem;
@@ -97,10 +94,6 @@ html, body { overflow-x: clip; }
     flex-direction: column;
     align-items: flex-start;
   }
-
-  .collection-cards { grid-template-columns: 1fr; }
-  .collection-cards .collection-card:last-child { grid-column: auto; }
-  .collection-card { aspect-ratio: 3 / 4; }
 
   .value-grid { grid-template-columns: 1fr; }
 

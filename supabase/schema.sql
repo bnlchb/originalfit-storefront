@@ -8,7 +8,7 @@
 --   + Row Level Security on every table
 --   + auth trigger (creates a profile row on signup)
 --   + Storage buckets: product-images, collection-images (public read)
---   + Seed data: 3 collections + 10 products (real fashion photography)
+--   + Seed data: the shop's collection families (catalog starts empty)
 --
 -- ── LEGACY CLEANUP ──────────────────────────────────────────────────────────
 -- The previous "Originalfit" storefront created a different `products`,
@@ -32,6 +32,7 @@ create table if not exists public.categories (
   name         text        not null,
   image_url    text,
   description  text,
+  sort_order   integer     not null default 100,
   created_at   timestamptz not null default now()
 );
 
@@ -48,8 +49,9 @@ create table if not exists public.products (
   images          jsonb         not null default '[]'::jsonb
                     check (jsonb_typeof(images) = 'array' and jsonb_array_length(images) <= 10),
   category_id     bigint        references public.categories (id) on delete restrict,
-  category        text          not null default 't-shirts'
-                    check (category in ('t-shirts', 'chapeaux', 'sacoches')),
+  -- legacy mirror of categories.slug (0014): the categories table is the
+  -- source of truth; triggers keep this text in sync for older consumers
+  category        text          not null default 't-shirts',
   stock           integer       not null default 0 check (stock >= 0),
   is_new          boolean       not null default false,
   is_best_seller  boolean       not null default false,
@@ -113,6 +115,56 @@ drop trigger if exists products_touch on public.products;
 create trigger products_touch
   before update on public.products
   for each row execute function public.set_updated_at();
+
+-- Categories are the single source of truth for product families (0014).
+-- A product save follows its selected category row, and a category rename
+-- propagates to every attached product's legacy text column.
+create or replace function public.products_sync_category_slug()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_slug text;
+begin
+  if new.category_id is not null then
+    select c.slug into v_slug
+      from public.categories c
+     where c.id = new.category_id;
+    if v_slug is not null then
+      new.category := v_slug;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists products_sync_category_slug on public.products;
+create trigger products_sync_category_slug
+  before insert or update of category_id on public.products
+  for each row execute function public.products_sync_category_slug();
+
+create or replace function public.categories_sync_product_slug()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.slug is distinct from old.slug then
+    update public.products
+       set category = new.slug
+     where category_id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists categories_sync_product_slug on public.categories;
+create trigger categories_sync_product_slug
+  after update of slug on public.categories
+  for each row execute function public.categories_sync_product_slug();
 
 -- ============================================================================
 -- 3. PROFILES (1 row per auth user — also holds phone number)
@@ -762,19 +814,37 @@ create policy "storage_authenticated_delete" on storage.objects
 --     (with Supabase Storage uploads) so the site serves backend data only.
 -- ============================================================================
 
-insert into public.categories (slug, name, image_url, description) values
+insert into public.categories (slug, name, image_url, description, sort_order) values
+  ('t-shirts',
+   'T-Shirts',
+   'https://images.unsplash.com/photo-1503341514206-65b3e05810c8?q=80&w=1200&auto=format&fit=crop',
+   'Everyday essentials in heavyweight cotton — clean cuts, honest fits.',
+   10),
+  ('chapeaux',
+   'Chapeaux',
+   'https://images.unsplash.com/photo-1591057222794-02b620277fe8?q=80&w=1200&auto=format&fit=crop',
+   'Caps and hats that finish the look without shouting.',
+   20),
+  ('sacoches',
+   'Sacoches',
+   'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?q=80&w=1200&auto=format&fit=crop',
+   'Structured carryalls built for the city — practical and understated.',
+   30),
   ('streetwear',
    'Streetwear',
    'https://images.unsplash.com/photo-1614252369475-531eba835eb1?q=80&w=1200&auto=format&fit=crop',
-   'Bold silhouettes for the city. Pieces designed to stand out.'),
+   'Bold silhouettes for the city. Pieces designed to stand out.',
+   40),
   ('minimalist',
    'Minimalist',
    'https://images.unsplash.com/photo-1627130697816-4d71dbfe6a5b?q=80&w=1200&auto=format&fit=crop',
-   'Clean lines, quiet colors. Fewer pieces, more presence.'),
+   'Clean lines, quiet colors. Fewer pieces, more presence.',
+   50),
   ('hoodies',
    'Hoodies',
    'https://images.unsplash.com/photo-1556821840-3a63f95609a7?q=80&w=1200&auto=format&fit=crop',
-   'Heavyweight comfort layers built for every day.')
+   'Heavyweight comfort layers built for every day.',
+   60)
 on conflict (slug) do nothing;
 
 -- multi-photo mirror (0008): legacy single-photo rows become galleries

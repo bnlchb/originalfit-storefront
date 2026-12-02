@@ -24,8 +24,8 @@ with no backend connected the grids keep their skeleton/empty states instead of 
 
 1. Create a project on [supabase.com](https://supabase.com).
 2. Open **SQL Editor → New query**, paste the whole of [`supabase/schema.sql`](supabase/schema.sql) → **Run**.
-   This creates all tables, RLS policies, auth triggers, storage buckets **and the collection seed**
-   (3 collections). The product catalog starts **empty** — add your real products from the
+   This creates all tables, RLS policies, auth triggers, storage buckets **and the category seed**
+   (T-Shirts, Chapeaux, Sacoches, Streetwear, Minimalist, Hoodies). The product catalog starts **empty** — add your real products from the
    admin console afterwards, so the site serves backend data only.
    > The script starts by dropping the legacy tables from the previous Originalfit storefront
    > (`products`, `categories`, `selections`, `selection_items`, `sizes`). Keep that block in
@@ -69,7 +69,7 @@ the-original-fit/
 ├── pages/
 │   ├── shop.html              ← catalog with filters + sorting + live search query
 │   ├── product.html           ← product detail (id → ?id=), sizes, qty, wishlist
-│   ├── collections.html       ← Streetwear / Minimalist / Hoodies
+│   ├── collections.html       ← live categories from Supabase
 │   ├── about.html             ← story, values, stats, policies
 │   ├── contact.html           ← contact form (→ contact_messages) + FAQ
 │   ├── login.html             ← sign in / create account (Supabase Auth)
@@ -92,7 +92,7 @@ the-original-fit/
 │   └── assets/icons/          ← favicon & inline icon set
 │
 ├── supabase/
-│   ├── schema.sql             ← tables + RLS + triggers + storage + collection seed
+│   ├── schema.sql             ← tables + RLS + triggers + storage + category seed
 │   └── migrations/            ← forward-only SQL changes for existing installs
 │
 └── scripts/
@@ -173,7 +173,11 @@ messages, newsletter subscribers) — no dashboard digging required.
    in the SQL Editor. It revokes browser writes to `profiles.is_admin` (column-level grants
    plus a guard trigger) while keeping `full_name`, `phone` and `email` editable. Promotion
    stays SQL-editor-only; the app can never grant itself admin rights.
-4. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
+4. **Existing installs**: run [`supabase/migrations/0014_unified_categories.sql`](supabase/migrations/0014_unified_categories.sql)
+   once. It adds the T-Shirts / Chapeaux / Sacoches categories (without duplicating rows that
+   already exist), links existing products to them, and makes `categories` the single source of
+   truth for product families. RLS is left unchanged.
+5. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
    and use that email + password. The console opens only for accounts whose
    `profiles.is_admin` is true. Admins are sent to the console after login; everyone
    else lands on their account dashboard, and the public footer has no Admin link.
@@ -186,7 +190,10 @@ migration 0009: the set determines which sizes are orderable, a product without
 size rows keeps its single stock number, and `products.stock` auto-syncs to the
 size total), manage categories, view all orders and move their status along
 `pending → paid → shipped → delivered / cancelled`, read/delete contact messages,
-manage the newsletter list. Categories also group products as collections: each
-one takes a photo, and products can optionally be assigned to a collection from
-the product form (the Shop page's collection filter uses it). Ordered items keep their line
+manage the newsletter list. Categories are the single source of truth for every
+product family: each one takes a photo and appears on Home / Collections, and every
+product is assigned to exactly one category from the product form (the Shop page's
+category chips and filters use the same rows). Renaming a category updates its
+storefront label and slug everywhere; deleting one is blocked while products still
+use it, so no product is ever orphaned. Ordered items keep their line
 (with their size) even if the product is deleted (`on delete set null`).

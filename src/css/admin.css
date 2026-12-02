@@ -372,6 +372,15 @@ textarea { border-radius: var(--radius-sm); }
   gap: 1rem;
 }
 
+/* Category cards carry an image, copy and actions, so they need more room
+   than a plain grid on tablet and mobile. */
+@media (max-width: 1020px) {
+  .admin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .admin-grid { grid-template-columns: 1fr; }
+}
+
 .cat-card { display: flex; flex-direction: column; gap: .45rem; }
 .cat-card h3 { font-size: var(--fs-md); }
 .cat-img { height: 120px; width: 100%; object-fit: cover; border-radius: var(--radius-sm); }
