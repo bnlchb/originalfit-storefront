@@ -31,7 +31,7 @@ html, body { overflow-x: clip; }
 
   /* hero keeps the artwork's natural height on tablets */
 
-  .pdp-grid { grid-template-columns: 1fr; }
+  .pdp-grid { grid-template-columns: minmax(0, 1fr); }
   .pdp-sticky { position: static; }
 
   /* drawer clears the home-indicator / notch safe area so its bottom
