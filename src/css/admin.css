@@ -392,6 +392,7 @@ textarea { border-radius: var(--radius-sm); }
 .oa-status {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: .6rem;
   margin-top: .7rem;
 }

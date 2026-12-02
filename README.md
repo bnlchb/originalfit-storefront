@@ -110,7 +110,7 @@ the-original-fit/
 | Shop | Category chips, On-Sale filter, sorting (best sellers / newest / price / name), keyword search, result count, skeletons, empty state |
 | Product | Zoom-on-hover media, size selector, quantity stepper, wishlist heart, stock state, related products, accordions |
 | Cart | Sliding drawer + full page, size chips per line, qty · −/+, remove, free shipping on every order, persisted between sessions (localStorage) |
-| Checkout | Guest order in one click → address form → `create_order()` security-definer RPC writes order + order_items with prices re-verified from `products` (client never sends totals); guest orders are stored without an account link and managed in the admin console |
+| Checkout | Guest order in one click → address form → `create_order()` security-definer RPC writes order + order_items with prices re-verified from `products` (client never sends totals) and stock atomically decremented per size; guest orders are stored without an account link and managed in the admin console |
 | Accounts | Supabase email/password auth, auto-created `profiles` row (trigger), profile editing, order history, wishlist |
 | Wishlist | Heart on cards & PDP, persists locally, syncs/merges with `wishlists` when signed in |
 | Search | Live results overlay with thumbnails, Enter → shop?q=… |
@@ -180,7 +180,12 @@ messages, newsletter subscribers) — no dashboard digging required.
 5. **Free shipping**: run [`supabase/migrations/0015_free_shipping.sql`](supabase/migrations/0015_free_shipping.sql)
    once. It recreates `create_order()` with `v_shipping = 0`, so every new checkout total equals
    the subtotal — no 500 DH threshold and no 30 DH fee. Existing orders keep their historical totals.
-6. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
+6. **Stock lifecycle**: run [`supabase/migrations/0016_order_stock_lifecycle.sql`](supabase/migrations/0016_order_stock_lifecycle.sql)
+   once. Cancelling or deleting an order returns every unit to the correct size row (or to the
+   product-level stock for legacy products); reopening a cancelled order re-deducts it and fails
+   safely if stock is short. `orders.stock_restored_at` guarantees a cancellation can never return
+   the same units twice.
+7. **Sign in**: open `pages/admin.html` (e.g. `http://localhost:5173/pages/admin.html`)
    and use that email + password. The console opens only for accounts whose
    `profiles.is_admin` is true. Admins are sent to the console after login; everyone
    else lands on their account dashboard, and the public footer has no Admin link.
@@ -188,12 +193,13 @@ messages, newsletter subscribers) — no dashboard digging required.
 Admin capabilities: add/edit/hide/delete products — each with up to **10 photos**
 uploaded straight to the `product-images` bucket (drag & drop, per-photo removal,
 cover selection; the cover is mirrored to `image_url` for cards/cart/orders and all
-photos are saved to `products.images`) and **stock per size** (XS/S/M/L/XL/XXL,
-migration 0009: the set determines which sizes are orderable, a product without
-size rows keeps its single stock number, and `products.stock` auto-syncs to the
+photos are saved to `products.images`) and **stock per size** (XS/S/M/L/XL/XXL or
+One Size, migration 0009/0011: the set determines which sizes are orderable, a product
+without size rows keeps its single stock number, and `products.stock` auto-syncs to the
 size total), manage categories, view all orders and move their status along
-`pending → paid → shipped → delivered / cancelled`, read/delete contact messages,
-manage the newsletter list. Categories are the single source of truth for every
+`pending → paid → shipped → delivered / cancelled` — cancelling returns the ordered units to
+stock, reopening re-reserves them, and the Delete action removes the order and restores its stock
+once — read/delete contact messages, manage the newsletter list. Categories are the single source of truth for every
 product family: each one takes a photo and appears on Home / Collections, and every
 product is assigned to exactly one category from the product form (the Shop page's
 category chips and filters use the same rows). Renaming a category updates its

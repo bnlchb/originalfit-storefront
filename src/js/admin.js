@@ -119,6 +119,9 @@ window.TOF = window.TOF || {};
       return 'Still referenced elsewhere — move or delete the related rows first.';
     }
     if (/unique/i.test(m)) return 'That value already exists (duplicate slug or email).';
+    if (/could not find the function|PGRST202/i.test(m)) {
+      return 'Order deletion needs migration 0016 (supabase/migrations/0016_order_stock_lifecycle.sql) in the Supabase SQL editor.';
+    }
     if (/product_sizes_size_check/i.test(m)) {
       return 'The database only knows the six sizes - run migration 0011 (supabase/migrations/0011_one_size.sql) in the Supabase SQL editor to unlock One Size.';
     }
@@ -1296,18 +1299,48 @@ window.TOF = window.TOF || {};
       if (!sel) return;
       const id = sel.dataset.order;
       const status = sel.value;
-      if (id) {
-        const btn = sel;
-        btn.disabled = true;
-        const res = await T.sb.from('orders').update({ status }).eq('id', id);
-        btn.disabled = false;
-        const m = dbMsg(res, 'Status update failed.');
-        if (m) { T.toast(m); paintOrders(); return; }
-        const o = S.orders.find((x) => x.id === id);
-        if (o) o.status = status;
-        T.toast(`Order #${id.slice(0, 8).toUpperCase()} → ${status}.`);
-        paintStats();
-      }
+      if (!id) return;
+
+      const previous = (S.orders.find((x) => x.id === id) || {}).status;
+      if (status === previous) return;
+
+      sel.disabled = true;
+      /* The database trigger restores stock when status becomes cancelled and
+         re-deducts it when a cancelled order is reopened. loadAll() then pulls
+         fresh products/product_sizes rows so the inventory table updates in
+         the same click. */
+      const res = await T.sb.from('orders').update({ status }).eq('id', id);
+      sel.disabled = false;
+      const m = dbMsg(res, 'Status update failed.');
+      if (m) { T.toast(m); paintOrders(); return; }
+
+      const note = status === 'cancelled'
+        ? ' — stock restored.'
+        : previous === 'cancelled' ? ' — stock re-reserved.' : '.';
+      T.toast(`Order #${id.slice(0, 8).toUpperCase()} → ${status}${note}`);
+      await loadAll();
+      paintTab();
+    });
+
+    document.getElementById('orders-list').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-del-order]');
+      if (!btn) return;
+      const id = btn.dataset.delOrder;
+      if (!id) return;
+      const label = '#' + String(id).slice(0, 8).toUpperCase();
+      if (!confirm(`Delete order ${label}? This cannot be undone — its stock will be returned to the catalog.`)) return;
+
+      btn.disabled = true;
+      /* Admin-only security-definer RPC; the BEFORE DELETE trigger returns the
+         stock exactly once even if this button is double-clicked. */
+      const res = await T.sb.rpc('delete_order', { p_order_id: id });
+      btn.disabled = false;
+      if (res.error) { T.toast(dbMsg(res, 'Delete failed.')); return; }
+
+      const units = Number((res.data && res.data.units_restored) || 0);
+      T.toast(`Order ${label} deleted${units ? ` — ${units} unit${units === 1 ? '' : 's'} restored.` : '.'}`);
+      await loadAll();
+      paintTab();
     });
   }
 
@@ -1346,6 +1379,8 @@ window.TOF = window.TOF || {};
           <select class="admin-search" id="order-sel-${String(o.id).slice(0, 8).toLowerCase()}" data-order="${o.id}">
             ${STATUSES.map((s) => `<option value="${s}"${s === o.status ? ' selected' : ''}>${s}</option>`).join('')}
           </select>
+          <button class="x-btn is-danger" type="button" data-del-order="${o.id}"
+                  title="Delete this order and restore its stock">Delete</button>
         </div>
       </div>`).join('');
   }

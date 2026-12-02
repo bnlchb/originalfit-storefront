@@ -71,7 +71,7 @@ create index if not exists products_active_idx   on public.products (is_active, 
 -- ============================================================================
 create table if not exists public.product_sizes (
   product_id bigint  not null references public.products (id) on delete cascade,
-  size       text    not null check (size in ('XS','S','M','L','XL','XXL')),
+  size       text    not null check (size in ('XS','S','M','L','XL','XXL','One Size')),
   stock      integer not null default 0 check (stock >= 0),
   primary key (product_id, size)
 );
@@ -347,6 +347,7 @@ create table if not exists public.orders (
                                   check (status in ('pending','paid','shipped','delivered','cancelled')),
   shipping_address  jsonb         not null default '{}'::jsonb,
   client_ref        uuid,                   -- idempotency key minted per submit (migration 0004)
+  stock_restored_at timestamptz,             -- 0016: set when cancel/delete returned this order's stock
   created_at        timestamptz   not null default now()
 );
 
@@ -362,7 +363,7 @@ create table if not exists public.order_items (
   product_id  bigint        references public.products (id) on delete set null,
   quantity    integer       not null check (quantity > 0),
   unit_price  numeric(10,2) not null check (unit_price >= 0),
-  size        text          not null default 'M' check (size in ('XS','S','M','L','XL','XXL'))
+  size        text          not null default 'M' check (size in ('XS','S','M','L','XL','XXL','One Size'))
 );
 
 create index if not exists order_items_order_idx   on public.order_items (order_id);
@@ -510,9 +511,14 @@ begin
     end if;
     v_qty := (v_item->>'qty')::integer;
 
-    -- size: optional (payloads sent before 0009 keep ordering as "M")
-    v_size := upper(coalesce(nullif(btrim(v_item->>'size'), ''), 'M'));
-    if v_size not in ('XS','S','M','L','XL','XXL') then
+    -- size: optional (payloads sent before 0009 keep ordering as "M").
+    -- 'One Size' (0011) must match EXACTLY — it is never upper-cased, unlike
+    -- the ladder sizes which keep their legacy case-insensitive tolerance.
+    v_size := coalesce(nullif(btrim(v_item->>'size'), ''), 'M');
+    if v_size <> 'One Size' then
+      v_size := upper(v_size);          -- legacy tolerance: "m" → "M"
+    end if;
+    if v_size not in ('XS','S','M','L','XL','XXL','One Size') then
       raise exception 'Invalid size for product %.', v_pid;
     end if;
 
@@ -601,7 +607,7 @@ end;
 $$;
 
 comment on function public.create_order(jsonb, jsonb, uuid) is
-  'Secure order creation (sizes edition, 0009): auth.uid() resolved server-side, prices re-read from public.products, per-item size validated against the canonical set, stock enforced and decremented per size (products.stock fallback for legacy rows), address sanitized, free shipping applied and totals computed here. Size-stock decrement and order write share one transaction.';
+  'Secure order creation (sizes edition 0009/0011, free shipping 0015): auth.uid() resolved server-side, prices re-read from public.products, per-item size validated against the canonical ladder or exact ''One Size'', stock enforced and decremented per size (products.stock fallback for legacy rows), address sanitized, free shipping applied and totals computed here. Size-stock decrement and order write share one transaction.';
 
 -- order writes are ONLY possible through create_order(); no anon/authenticated
 -- table-level INSERT survives (these guards also converge partially-migrated DBs)
@@ -612,6 +618,211 @@ drop policy if exists "order_items_insert_guest" on public.order_items;
 
 revoke execute on function public.create_order(jsonb, jsonb, uuid) from public;
 grant execute on function public.create_order(jsonb, jsonb, uuid) to anon, authenticated;
+
+-- ============================================================================
+-- 3d. STOCK LIFECYCLE (migration 0016)
+-- create_order() decrements stock inside its transaction. Cancelling or
+-- deleting an order returns every line exactly once; reopening a cancelled
+-- order re-deducts it. orders.stock_restored_at is the idempotency guard.
+-- ============================================================================
+create or replace function public.restore_order_stock(p_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_item  record;
+  v_total integer := 0;
+begin
+  for v_item in
+    select oi.product_id,
+           oi.size,
+           sum(oi.quantity)::integer as qty
+      from public.order_items oi
+     where oi.order_id = p_order_id
+       and oi.product_id is not null
+     group by oi.product_id, oi.size
+     order by oi.product_id, oi.size
+  loop
+    -- product was deleted after the sale: nothing left to restore to
+    if not exists (select 1 from public.products p where p.id = v_item.product_id) then
+      continue;
+    end if;
+
+    if exists (select 1 from public.product_sizes ps where ps.product_id = v_item.product_id) then
+      update public.product_sizes ps
+         set stock = ps.stock + v_item.qty
+       where ps.product_id = v_item.product_id
+         and ps.size = v_item.size;
+
+      if not found then
+        -- the size row was removed after the order: recreate it so the
+        -- returned units are not lost (the sync trigger re-sums products.stock)
+        insert into public.product_sizes as ps (product_id, size, stock)
+        values (v_item.product_id, v_item.size, v_item.qty)
+        on conflict (product_id, size) do update
+          set stock = ps.stock + excluded.stock;
+      end if;
+    else
+      -- legacy product: all sizes share the product-level stock
+      update public.products p
+         set stock = p.stock + v_item.qty
+       where p.id = v_item.product_id;
+    end if;
+
+    v_total := v_total + v_item.qty;
+  end loop;
+
+  return v_total;
+end;
+$$;
+
+create or replace function public.deduct_order_stock(p_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_item  record;
+  v_name  text;
+  v_total integer := 0;
+begin
+  if exists (
+    select 1 from public.order_items oi
+     where oi.order_id = p_order_id and oi.product_id is null
+  ) then
+    raise exception 'A product in this order was deleted — the order cannot be reopened.';
+  end if;
+
+  for v_item in
+    select oi.product_id,
+           oi.size,
+           sum(oi.quantity)::integer as qty
+      from public.order_items oi
+     where oi.order_id = p_order_id
+       and oi.product_id is not null
+     group by oi.product_id, oi.size
+     order by oi.product_id, oi.size
+  loop
+    select p.name into v_name from public.products p where p.id = v_item.product_id;
+    if not found then
+      raise exception 'Product % no longer exists — the order cannot be reopened.', v_item.product_id;
+    end if;
+
+    if exists (select 1 from public.product_sizes ps where ps.product_id = v_item.product_id) then
+      update public.product_sizes ps
+         set stock = ps.stock - v_item.qty
+       where ps.product_id = v_item.product_id
+         and ps.size = v_item.size
+         and ps.stock >= v_item.qty;
+      if not found then
+        raise exception 'Not enough stock for "%" (size %) to reopen this order.', v_name, v_item.size;
+      end if;
+    else
+      update public.products p
+         set stock = p.stock - v_item.qty
+       where p.id = v_item.product_id
+         and p.stock >= v_item.qty;
+      if not found then
+        raise exception 'Not enough stock for "%" to reopen this order.', v_name;
+      end if;
+    end if;
+
+    v_total := v_total + v_item.qty;
+  end loop;
+
+  return v_total;
+end;
+$$;
+
+create or replace function public.orders_stock_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    if old.stock_restored_at is null then
+      perform public.restore_order_stock(old.id);
+    end if;
+    return old;
+  end if;
+
+  if new.status = 'cancelled'
+     and old.status is distinct from 'cancelled'
+     and old.stock_restored_at is null then
+    perform public.restore_order_stock(old.id);
+    new.stock_restored_at := now();
+  elsif new.status <> 'cancelled'
+     and old.status = 'cancelled'
+     and old.stock_restored_at is not null then
+    perform public.deduct_order_stock(old.id);
+    new.stock_restored_at := null;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_orders_stock_guard on public.orders;
+create trigger trg_orders_stock_guard
+before update of status or delete on public.orders
+for each row execute function public.orders_stock_guard();
+
+create or replace function public.delete_order(p_order_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_restore boolean;
+  v_units   integer := 0;
+begin
+  if not public.is_admin() then
+    raise exception 'Only an admin can delete orders.'
+      using errcode = '42501';
+  end if;
+
+  select (o.stock_restored_at is null)
+    into v_restore
+    from public.orders o
+   where o.id = p_order_id
+   for update;
+
+  if not found then
+    raise exception 'Order not found.';
+  end if;
+
+  if v_restore then
+    -- return the units here (and mark the row) so the BEFORE DELETE trigger
+    -- below sees stock_restored_at and cannot restore a second time
+    v_units := public.restore_order_stock(p_order_id);
+    update public.orders o
+       set stock_restored_at = now()
+     where o.id = p_order_id;
+  end if;
+
+  delete from public.orders o where o.id = p_order_id;
+
+  return jsonb_build_object(
+    'id', p_order_id,
+    'deleted', true,
+    'stock_restored', v_units > 0,
+    'units_restored', v_units
+  );
+end;
+$$;
+
+revoke all on function public.restore_order_stock(uuid) from public, anon, authenticated;
+revoke all on function public.deduct_order_stock(uuid) from public, anon, authenticated;
+revoke all on function public.orders_stock_guard() from public, anon, authenticated;
+
+revoke all on function public.delete_order(uuid) from public;
+grant execute on function public.delete_order(uuid) to authenticated;
 
 -- categories: public read ------------------------------------------------------
 drop policy if exists "categories_public_read" on public.categories;

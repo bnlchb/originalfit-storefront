@@ -183,6 +183,10 @@ window.TOF = window.TOF || {};
     return state.loadPromise;
   }
 
+  /** Force the next read to come from Supabase (used after a checkout or an
+      admin stock change so this page never serves a stale inventory). */
+  const refresh = () => loadOnce(true);
+
   const cmp = {
     'newest': (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)),
     'best':   (a, b) => (Number(b.isBestSeller) - Number(a.isBestSeller)) || String(b.createdAt).localeCompare(String(a.createdAt)),
@@ -283,5 +287,5 @@ window.TOF = window.TOF || {};
       </div>`).join('');
   }
 
-  T.products = { loadOnce, list, get, categories, search, cardHTML, renderCards, skeletonCards, badgeOf, normalize, descHTML, normalizeSizes };
+  T.products = { loadOnce, refresh, list, get, categories, search, cardHTML, renderCards, skeletonCards, badgeOf, normalize, descHTML, normalizeSizes };
 })(window.TOF);

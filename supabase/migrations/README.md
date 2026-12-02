@@ -38,6 +38,7 @@ database that has data).
 | 0013 | `0013_product_category_column.sql` | Adds `products.category` (legacy slug, NOT NULL default `t-shirts`), indexes it, and initially restricts it to `t-shirts`/`chapeaux`/`sacoches` |
 | 0014 | `0014_unified_categories.sql` | Makes `categories` the single source of truth: adds `sort_order`, seeds the three shop families without duplicates, backfills `products.category_id`, removes the fixed three-value check, and keeps `products.category` synced on product saves and category renames (RLS unchanged) |
 | 0015 | `0015_free_shipping.sql` | Free shipping on every order: recreates `create_order()` with `v_shipping = 0` so new checkout totals equal the subtotal (existing orders keep their historical totals) |
+| 0016 | `0016_order_stock_lifecycle.sql` | Complete stock lifecycle: cancelling/deleting an order restores each size's units exactly once, reopening a cancelled order re-deducts them (and refuses if stock is short), `orders.stock_restored_at` guards double restores, and an admin-only `delete_order()` RPC wraps deletion |
 
 ## Changing the schema later
 

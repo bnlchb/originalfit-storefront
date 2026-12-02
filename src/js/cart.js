@@ -300,6 +300,9 @@ window.TOF = window.TOF || {};
       const ordersLink = document.getElementById('success-orders-link');
       if (ordersLink) ordersLink.hidden = orderedAsGuest;
       clear();
+      /* The order RPC decremented stock in Supabase. Drop this page's cached
+         catalog so the next product view reads the new quantities. */
+      if (T.products && T.products.refresh) T.products.refresh().catch(() => {});
       btn.disabled = false;
       btn.textContent = 'Place Order';
     }, { once: true });
