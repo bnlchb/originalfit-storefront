@@ -1475,15 +1475,28 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 .pdpt:hover { opacity: .85; }
 .pdpt.is-on { border-color: var(--ink); opacity: 1; }
 
-/* fullscreen product viewer — pure white, hairline light-grey UI (brand palette) */
+/* fullscreen product viewer — pure white, hairline light-grey UI (brand palette).
+   The stage is the sizing authority: it always fills the space left after the
+   viewer padding, and the photo fills the stage with object-fit: contain.
+   A photo is therefore never rendered at its intrinsic size — a small source
+   image is scaled up to the same visual box as a large one, while portrait,
+   landscape and square sources keep their ratio and stay centered. */
 .pdp-lightbox {
   position: fixed;
   inset: 0;
   z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100vh;                  /* fallback for browsers without dvh */
+  height: 100dvh;                 /* tracks the mobile toolbar / address bar */
+  box-sizing: border-box;
   padding: clamp(4.2rem, 9vh, 5rem) clamp(1rem, 6vw, 5.5rem);
+  padding:
+    max(clamp(4.2rem, 9vh, 5rem), calc(env(safe-area-inset-top, 0px) + 3.4rem))
+    max(clamp(1rem, 6vw, 5.5rem), calc(env(safe-area-inset-right, 0px) + .75rem))
+    max(clamp(4.2rem, 9vh, 5rem), calc(env(safe-area-inset-bottom, 0px) + 1rem))
+    max(clamp(1rem, 6vw, 5.5rem), calc(env(safe-area-inset-left, 0px) + .75rem));
   background: #FFFFFF;
   animation: lbIn var(--ease-io) .28s both;
 }
@@ -1492,7 +1505,21 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   from { opacity: 0; }
   to { opacity: 1; }
 }
+.lb-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .pdp-lightbox .lb-img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
@@ -1509,8 +1536,10 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 .lb-count {
   position: fixed;
   top: 1.2rem;
+  top: max(1.2rem, calc(env(safe-area-inset-top, 0px) + .55rem));
   left: 50%;
   transform: translateX(-50%);
+  z-index: 2;
   margin: 0;
   padding: .34rem .75rem;
   border: 1px solid var(--line);
@@ -1524,7 +1553,10 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
 .lb-close {
   position: fixed;
   top: 1.05rem;
+  top: max(1.05rem, calc(env(safe-area-inset-top, 0px) + .5rem));
   right: clamp(1rem, 3vw, 2.2rem);
+  right: max(clamp(1rem, 3vw, 2.2rem), calc(env(safe-area-inset-right, 0px) + .5rem));
+  z-index: 2;
   width: 2.7rem;
   height: 2.7rem;
   display: grid;
@@ -1543,6 +1575,7 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   position: fixed;
   top: 50%;
   transform: translateY(-50%);
+  z-index: 2;
   width: 2.8rem;
   height: 2.8rem;
   display: grid;
@@ -1556,8 +1589,14 @@ body.solid-header .site-header { background: rgba(255, 255, 255, .92); backdrop-
   transition: background var(--ease) .2s, border-color var(--ease) .2s;
 }
 .lb-arrow:hover { background: var(--line); border-color: var(--ink); }
-.lb-arrow.is-prev { left: clamp(.8rem, 2.5vw, 2rem); }
-.lb-arrow.is-next { right: clamp(.8rem, 2.5vw, 2rem); }
+.lb-arrow.is-prev {
+  left: clamp(.8rem, 2.5vw, 2rem);
+  left: max(clamp(.8rem, 2.5vw, 2rem), calc(env(safe-area-inset-left, 0px) + .4rem));
+}
+.lb-arrow.is-next {
+  right: clamp(.8rem, 2.5vw, 2rem);
+  right: max(clamp(.8rem, 2.5vw, 2rem), calc(env(safe-area-inset-right, 0px) + .4rem));
+}
 @media (min-width: 901px) { .lb-arrow { width: 3.2rem; height: 3.2rem; } }
 body.lb-open { overflow: hidden; }
 .pdp-sticky { position: sticky; top: calc(var(--nav-h) + 20px); }
