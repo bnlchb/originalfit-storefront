@@ -128,7 +128,7 @@ create policy "storage_authenticated_delete" on storage.objects
 --    c) Promote it — replace with YOUR email, then run the line:
 --
 --       update public.profiles set is_admin = true
---       where email = 'admin@theoriginalfit.com';
+--       where email = 'admin@example.com';
 --
 --    Revoke later with:  update public.profiles set is_admin = false where email = '...';
 -- ============================================================================
