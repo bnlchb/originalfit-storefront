@@ -58,6 +58,39 @@ main { animation: pageIn .55s var(--ease) both; }
 .product-card.reveal { transform: translateY(22px); }
 .product-card.reveal.in-view { transform: none; }
 
+/* ------------------------------------------------------------ about logo -- */
+.about-img img {
+  transform-origin: 50% 50%;
+  animation: aboutLogoBreathe 9s var(--ease) infinite;
+  animation-play-state: paused;
+}
+.about-img::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -70%;
+  width: 36%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+  transform: translateX(0) skewX(-16deg);
+  animation: aboutLogoShine 7.5s var(--ease) 1.2s infinite;
+  animation-play-state: paused;
+}
+.about-img.in-view img,
+.about-img.in-view::after {
+  animation-play-state: running;
+}
+@keyframes aboutLogoBreathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.03); }
+}
+@keyframes aboutLogoShine {
+  0%, 55%   { transform: translateX(0) skewX(-16deg); }
+  82%, 100% { transform: translateX(410%) skewX(-16deg); }
+}
+
 /* -------------------------------------------------------------- utilities -- */
 .spinner {
   width: 18px;
@@ -79,4 +112,5 @@ main { animation: pageIn .55s var(--ease) both; }
   }
   .reveal { opacity: 1; transform: none; }
   .badge, .wish-btn { opacity: 1; transform: none; }
+  .about-img img, .about-img::after { animation: none; }
 }

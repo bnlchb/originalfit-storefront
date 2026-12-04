@@ -1713,12 +1713,19 @@ body.lb-open { overflow: hidden; }
   align-items: center;
 }
 .about-img {
+  position: relative;
   border-radius: var(--radius-lg);
   overflow: hidden;
   aspect-ratio: 4 / 5;
-  background: var(--grey-product);
+  background: var(--white);
 }
-.about-img img { width: 100%; height: 100%; object-fit: cover; }
+.about-img img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 
 .stats-strip {
   display: grid;
