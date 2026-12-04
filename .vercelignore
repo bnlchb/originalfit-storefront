@@ -1,0 +1,17 @@
+# Deployment hygiene (0017): never publish backend source, developer tooling,
+# audit reports, or source archives. The build still needs package.json and
+# scripts/sync-env.mjs, so those stay available.
+supabase/
+security/
+tests/
+.github/
+README.md
+.env
+.env.*
+.env.example
+scripts/dev-server.mjs
+scripts/check.mjs
+scripts/check-security.mjs
+scripts/test-desc.mjs
+scripts/test-sizes.mjs
+image/*.zip
